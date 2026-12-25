@@ -17,7 +17,7 @@ mkdir -p telas
 shot() { # nome, aparência, argumentos do app
   xcrun simctl ui "$DEVICE" appearance "$2"
   xcrun simctl launch --terminate-running-process "$DEVICE" "$ID" -AppleLanguages '(pt-BR)' -AppleLocale pt_BR "${@:3}"
-  sleep 6
+  sleep 4
   xcrun simctl io "$DEVICE" screenshot "telas/$1.png"
 }
 shot inicio-novo dark -demo inicio

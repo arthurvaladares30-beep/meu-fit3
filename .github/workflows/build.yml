@@ -1,5 +1,5 @@
-# Compila e testa o Meu Fit3 num Mac do GitHub. O .ipa sai sem assinatura: quem assina é a pessoa
-# que instala, com o próprio Apple ID.
+# Compila e testa o Meu Fit3 em Macs do GitHub, em três partes ao mesmo tempo. O .ipa sai sem
+# assinatura: quem assina é a pessoa que instala, com o próprio Apple ID.
 name: Compilar
 
 on:
@@ -8,65 +8,87 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: compilar
   cancel-in-progress: true
 
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+
 jobs:
-  app:
+  testes:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-
-      - name: Versões
-        run: xcodebuild -version && swift --version
-
-      - name: Testes do protocolo, da música e do Spotify
+      - name: Protocolo, música e Spotify
         run: cd Fit3Kit && swift test
 
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
       - name: Gerar o projeto
-        run: brew install xcodegen && xcodegen generate
-
+        run: which xcodegen || brew install xcodegen; xcodegen generate
       - name: Compilar para o iPhone, sem assinatura
         run: |
           set -o pipefail
+          xcodebuild -version
           xcodebuild -project MeuFit3.xcodeproj -scheme MeuFit3 -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee device.log | { grep -E 'error:|warning:|BUILD' || true; }
-
-      - name: Telas no simulador
-        run: |
-          set -o pipefail
-          xcodebuild -project MeuFit3.xcodeproj -scheme MeuFit3 -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee simulator.log | { grep -E 'error:|BUILD' || true; }
-          bash .github/telas.sh
-
       - name: Empacotar
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/MeuFit3.app Payload/
           zip -qry MeuFit3.ipa Payload
           ls -l MeuFit3.ipa
-          plutil -p Payload/MeuFit3.app/Info.plist | grep -E 'Bluetooth|BackgroundModes|bluetooth-central|audio|DisplayName|Identifier'
+          ls Payload/MeuFit3.app
+          plutil -p Payload/MeuFit3.app/Info.plist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: MeuFit3.ipa
 
+  telas:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar o projeto
+        run: which xcodegen || brew install xcodegen; xcodegen generate
+      - name: Compilar para o simulador
+        run: |
+          set -o pipefail
+          xcodebuild -project MeuFit3.xcodeproj -scheme MeuFit3 -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee simulator.log | { grep -E 'error:|BUILD' || true; }
+      - name: Fotografar as telas
+        run: bash .github/telas.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: resultado
+          name: telas
           if-no-files-found: ignore
-          path: |
-            MeuFit3.ipa
-            telas/
-            *.log
+          path: telas/
 
-      - name: Publicar
-        env:
+  publicar:
+    needs: [testes, iphone, telas]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+      - env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest MeuFit3.ipa --target "$GITHUB_SHA" --title "Meu Fit3" \
