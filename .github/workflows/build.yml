@@ -18,9 +18,10 @@ env:
   HOMEBREW_NO_AUTO_UPDATE: 1
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
+# Cada parte usa um tipo de Mac: quando falta um deles no GitHub, as outras andam.
 jobs:
   testes:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +29,7 @@ jobs:
         run: cd Fit3Kit && swift test
 
   iphone:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
