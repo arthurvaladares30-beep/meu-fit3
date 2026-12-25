@@ -10,11 +10,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: compilar
-  cancel-in-progress: true
-
-# Macs Intel: os de chip Apple podem ficar sem vaga no GitHub, e aí nada começa.
+# Testes e app usam Macs Intel: os de chip Apple podem ficar sem vaga no GitHub, e aí nada começa.
+# As telas precisam do chip Apple, porque o simulador é lento demais nos outros. São só conferência.
 jobs:
   testes:
     runs-on: macos-15-intel
@@ -53,12 +50,14 @@ jobs:
           path: MeuFit3.ipa
 
   telas:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Gerar o projeto
         run: bash .github/projeto.sh
+      - name: Ligar o simulador
+        run: bash .github/telas.sh ligar
       - name: Compilar para o simulador
         run: |
           set -o pipefail
@@ -75,7 +74,7 @@ jobs:
           path: telas/
 
   publicar:
-    needs: [testes, iphone, telas]
+    needs: [testes, iphone]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -3,14 +3,20 @@
 set -euo pipefail
 APP=build/Build/Products/Debug-iphonesimulator/MeuFit3.app
 ID=com.meufit3.app
-DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+# `ligar` escolhe o aparelho e o liga; roda antes, junto com a compilação.
+if [ "${1:-}" = ligar ]; then
+  DEVICE=$(xcrun simctl list devices available -j | python3 -c "
 import json, sys
 found = [(r, d) for r, ds in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in ds if d['name'].startswith('iPhone')]
 runtime = max(r for r, _ in found)
 phones = [d for r, d in found if r == runtime]
 print(next((d for d in phones if d['name'].endswith('Pro')), phones[0])['udid'])")
-xcrun simctl boot "$DEVICE"
-xcrun simctl bootstatus "$DEVICE" -b
+  echo "$DEVICE" > aparelho.txt
+  xcrun simctl boot "$DEVICE"
+  exit
+fi
+DEVICE=$(cat aparelho.txt)
+date +%T; xcrun simctl bootstatus "$DEVICE" -b; date +%T
 xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100
 xcrun simctl install "$DEVICE" "$APP"
 mkdir -p telas
