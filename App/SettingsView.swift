@@ -28,6 +28,7 @@ struct SettingsView: View {
                 Text("Software livre, licença GPL-3.0. Sem relação com a Samsung, a Apple ou o Spotify.")
             }
         }
+        .textCase(nil)
         .navigationTitle("Ajustes")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $choosingBand) { BandPicker() }

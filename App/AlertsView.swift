@@ -50,6 +50,7 @@ struct AlertsView: View {
                     .disabled(NotificationIconStore.clean(otherApp) == nil)
             }
         }
+        .textCase(nil)
         .navigationTitle("Avisos")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $opened) { AlertGuide(app: $0) }
@@ -113,6 +114,7 @@ struct AlertGuide: View {
                     Text("Opcional")
                 }
             }
+            .textCase(nil)
             .navigationTitle(app.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { dismiss() } } }

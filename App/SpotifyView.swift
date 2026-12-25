@@ -15,6 +15,7 @@ struct SpotifyView: View {
         List {
             if music.isLoggedIn { account } else { setup }
         }
+        .textCase(nil)
         .navigationTitle("Spotify")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if clientID.isEmpty { clientID = music.clientID } }

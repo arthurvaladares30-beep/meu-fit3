@@ -21,18 +21,34 @@ xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --
 xcrun simctl install "$DEVICE" "$APP"
 mkdir -p telas
 shot() { # nome, aparência, argumentos do app
+  local file="telas/$1.png" size=0 last
   xcrun simctl ui "$DEVICE" appearance "$2"
-  xcrun simctl launch --terminate-running-process "$DEVICE" "$ID" -AppleLanguages '(pt-BR)' -AppleLocale pt_BR "${@:3}"
-  sleep 4
-  xcrun simctl io "$DEVICE" screenshot "telas/$1.png"
+  xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
+  xcrun simctl launch "$DEVICE" "$ID" -AppleLanguages '(pt-BR)' -AppleLocale pt_BR "${@:3}"
+  # Só vale quando algo além da barra de status apareceu e duas fotos seguidas saíram iguais.
+  for _ in $(seq 1 20); do
+    sleep 3
+    last=$size
+    xcrun simctl io "$DEVICE" screenshot "$file" 2>/dev/null
+    size=$(stat -f %z "$file")
+    if [ "$size" -gt 100000 ] && [ "$size" = "$last" ]; then echo "$1 pronta"; return; fi
+  done
+  echo "::warning::$1 não ficou parada em 60 s ($size bytes)"
 }
-shot inicio-novo dark -demo inicio
-shot pronto dark -demo pronto
-shot pronto-claro light -demo pronto
-shot spotify dark -demo login
-shot conta dark -demo conta
-shot avisos dark -demo avisos
-shot guia dark -demo avisos -guia YES
-shot ajustes dark -demo ajustes
-xcrun simctl ui "$DEVICE" content_size accessibility-large
-shot letra-grande dark -demo pronto
+case "$1" in
+  1)
+    shot inicio-novo dark -demo inicio
+    shot pronto dark -demo pronto
+    shot pronto-claro light -demo pronto
+    shot spotify dark -demo login
+    shot pulseira dark -demo pulseira
+    ;;
+  2)
+    shot conta dark -demo conta
+    shot avisos dark -demo avisos
+    shot guia dark -demo avisos -guia YES
+    shot ajustes dark -demo ajustes
+    xcrun simctl ui "$DEVICE" content_size accessibility-large
+    shot letra-grande dark -demo pronto
+    ;;
+esac

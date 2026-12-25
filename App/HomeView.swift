@@ -31,6 +31,7 @@ struct HomeView: View {
                 alertsSection
                 callsSection
             }
+            .textCase(nil)
             .navigationTitle("Meu Fit3")
             .toolbar {
                 NavigationLink(value: Route.settings) { Label("Ajustes", systemImage: "gearshape") }
@@ -64,12 +65,9 @@ struct HomeView: View {
                 .frame(width: 104)
             VStack(alignment: .leading, spacing: 6) {
                 Text(band.bandName ?? "Galaxy Fit3").font(.title3.weight(.semibold))
-                Label(band.phase.label, systemImage: statusSymbol)
-                    .font(.subheadline)
-                    .foregroundStyle(statusColor)
+                status(band.phase.label, statusSymbol).foregroundStyle(statusColor)
                 if let battery = band.battery {
-                    Label("\(battery.percent)% de bateria", systemImage: battery.charging ? "battery.100.bolt" : "battery.75")
-                        .font(.subheadline)
+                    status("\(battery.percent)% de bateria", battery.charging ? "battery.100.bolt" : batterySymbol(battery.percent))
                         .foregroundStyle(.secondary)
                 }
                 if let help = statusHelp {
@@ -82,6 +80,25 @@ struct HomeView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 12, trailing: 4))
         .listRowSeparator(.hidden)
+    }
+
+    /// Um `Label` dentro da lista ganha o recuo das linhas e sai do alinhamento do nome.
+    private func status(_ text: String, _ symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(text)
+        }
+        .font(.subheadline)
+    }
+
+    private func batterySymbol(_ percent: Int) -> String {
+        switch percent {
+        case ..<13: return "battery.0"
+        case ..<38: return "battery.25"
+        case ..<63: return "battery.50"
+        case ..<88: return "battery.75"
+        default: return "battery.100"
+        }
     }
 
     private var statusSymbol: String {
