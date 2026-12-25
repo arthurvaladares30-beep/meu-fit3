@@ -90,25 +90,26 @@ struct AlertGuide: View {
         NavigationStack {
             List {
                 Section {
-                    step(1, "Abra o app Atalhos, vá em Automação e toque em +")
-                    step(2, "Procure por notificação e escolha o gatilho de quando chega uma notificação. Selecione \(app.name)")
-                    step(3, "Deixe a automação ligada, para rodar sozinha, e desligue o aviso de execução")
-                    step(4, "Adicione a ação Mostrar no Fit3")
-                    step(5, "Em Título e em Mensagem, escolha a variável Notificação. Toque nela de novo para trocar pelo título e pela mensagem")
-                    step(6, "Em App, escreva \(app.name)")
+                    step(1, "Abra o app Atalhos, vá em Automações e toque em +")
+                    step(2, "Na busca, digite notificação e adicione a opção da categoria Automação que fala em receber uma notificação. Escolha \(app.name)")
+                    step(3, "Deixe a automação ligada e desligue o aviso ao executar")
+                    step(4, "Busque Fit3 e adicione Mostrar no Fit3")
+                    step(5, "Em Título, escolha a variável Notificação. Toque nela de novo e troque para Título")
+                    step(6, "Em Mensagem, faça o mesmo e troque para Mensagem")
+                    step(7, "Em App, escreva \(app.name)")
                 } header: {
                     Text("No app Atalhos")
                 } footer: {
-                    Text("Não use a variável Entrada do Atalho: o aviso chega vazio. Se o título não aparecer, deixe só a mensagem. Os nomes podem mudar um pouco conforme a versão do iOS.")
+                    Text("Precisa do iOS 27. Não use a variável Entrada do Atalho: o aviso chega vazio. Os nomes dos menus podem mudar um pouco conforme a versão.")
                 }
                 Section {
-                    Link("Abrir o app Atalhos", destination: URL(string: "shortcuts://create-automation")!)
+                    Link("Abrir o app Atalhos", destination: URL(string: "shortcuts://")!)
                     TestAlertButton(app: app.name, title: "Ana", message: "Chego em 10 minutos")
                 } footer: {
                     Text("O teste mostra como um aviso de \(app.name) fica na pulseira.")
                 }
                 Section {
-                    Text("Para o aviso sair do pulso quando você ler no iPhone, crie outra automação: ao abrir \(app.name), ação Limpar avisos do Fit3, com o mesmo nome.")
+                    Text("Para o aviso sair do pulso quando você ler no iPhone, crie outro atalho: automação de quando \(app.name) é aberto, ação Limpar avisos do Fit3, com o mesmo nome.")
                         .font(.subheadline)
                 } header: {
                     Text("Opcional")

@@ -50,7 +50,7 @@ jobs:
           path: MeuFit3.ipa
 
   telas:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +67,7 @@ jobs:
           set -o pipefail
           xcodebuild -project MeuFit3.xcodeproj -scheme MeuFit3 -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
             build 2>&1 | tee simulator.log | { grep -E 'error:|BUILD' || true; }
       - name: Fotografar as telas
         run: bash .github/telas.sh ${{ matrix.grupo }}

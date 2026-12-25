@@ -51,12 +51,16 @@ Não use o Client Secret. O login fica só nas Chaves do seu iPhone e precisa se
 O iOS não deixa um app ler os avisos dos outros. No iOS 27, o app **Atalhos** faz essa ponte, com uma
 automação para cada app:
 
-1. Em **Atalhos > Automação**, toque em **+** e escolha o gatilho de quando chega uma notificação. Selecione o app.
-2. Deixe a automação rodar sozinha.
-3. Adicione a ação **Mostrar no Fit3**.
-4. Em **Título** e **Mensagem**, use a variável **Notificação** com a propriedade de mesmo nome. A variável
-   *Entrada do Atalho* chega vazia.
-5. Em **App**, escreva o nome, por exemplo `WhatsApp`.
+1. Em **Atalhos > Automações**, toque em **+**. Abre um atalho novo.
+2. Na busca de ações, digite `notificação` e adicione a opção da categoria **Automação** que fala em receber uma
+   notificação. Escolha o app.
+3. Deixe a automação ligada e desligue o aviso ao executar.
+4. Busque `Fit3` e adicione a ação **Mostrar no Fit3**.
+5. Em **Título**, escolha a variável **Notificação**, toque nela de novo e troque para *Título*. Em **Mensagem**, faça
+   o mesmo com *Mensagem*. A variável *Entrada do Atalho* chega vazia.
+6. Em **App**, escreva o nome, por exemplo `WhatsApp`.
+
+No iOS 26 ou mais antigo, esse gatilho só existe para SMS, iMessage e e-mail.
 
 ## Limites
 
