@@ -30,6 +30,8 @@ final class MusicController: ObservableObject {
     private var lastCommand: Task<Void, Never>?
     private var polling: Task<Void, Never>?
     private var bandScreenOpen = false
+    /// O Spotify está fechado em todo lugar: a mensagem fica até algo tocar.
+    private var waitingForSpotify = false
     private var appOpen = false
     private let background = BackgroundTime()
 
@@ -135,6 +137,7 @@ final class MusicController: ObservableObject {
     private func bandScreen(open: Bool) {
         bandScreenOpen = open
         updatePolling()
+        if open { Task { await refresh() } }
     }
 
     /// Pergunta ao Spotify de tempos em tempos só enquanto alguém está olhando.
@@ -148,7 +151,7 @@ final class MusicController: ObservableObject {
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                try? await Task.sleep(nanoseconds: self?.bandScreenOpen == true ? 5_000_000_000 : 10_000_000_000)
             }
         }
     }
@@ -159,8 +162,9 @@ final class MusicController: ObservableObject {
         do {
             let state = try await player.current()
             // Um comando mandado enquanto a resposta vinha deixa esta leitura velha.
-            guard ticket == commands else { return }
+            guard ticket == commands, state != nil || !waitingForSpotify else { return }
             problem = nil
+            waitingForSpotify = false
             show(state)
         } catch {
             guard ticket == commands else { return }
@@ -206,6 +210,7 @@ final class MusicController: ObservableObject {
             do {
                 try await player.perform(action)
                 problem = nil
+                waitingForSpotify = false
             } catch {
                 guard ticket == commands else { return }
                 nowPlaying = before
@@ -226,7 +231,9 @@ final class MusicController: ObservableObject {
 
     /// Diz o problema no app e, quando a pessoa precisa agir, também na tela da pulseira.
     private func explain(_ error: Error) {
-        log.add("Spotify: \(error)")
+        let before = problem
+        defer { if problem != before { log.add("Spotify: \(error)") } }
+        waitingForSpotify = false
         var onBand: (String, String)?
         switch error as? SpotifyError {
         case .needsLogin?:
@@ -238,6 +245,7 @@ final class MusicController: ObservableObject {
             problem = "O Spotify só aceita este controle em contas Premium"
             onBand = ("Spotify Premium", "necessário para controlar")
         case .noDevice?:
+            waitingForSpotify = true
             problem = "Abra o Spotify no iPhone e toque uma música"
             onBand = ("Abra o Spotify", "no iPhone")
         case .restricted?:

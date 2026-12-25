@@ -61,6 +61,9 @@ automação para cada app:
 ## Limites
 
 - Se você fechar o app no seletor de apps, a pulseira para de receber avisos e comandos até ele ser aberto de novo.
+- Com o app em segundo plano, a faixa no pulso se atualiza quando você abre ou usa a tela de música. O iOS não deixa
+  o app acompanhar o Spotify o tempo todo.
+- O volume pela pulseira é experimental e pode funcionar só com o app aberto.
 - Capas de álbum e mostradores novos usam um tipo de Bluetooth que o iPhone não abre para apps.
 - O iOS não deixa apps recusarem chamadas.
 
