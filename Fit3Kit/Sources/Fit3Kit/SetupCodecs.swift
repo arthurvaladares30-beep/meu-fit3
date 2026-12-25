@@ -77,6 +77,11 @@ public enum BatteryCodec {
     public struct Reading: Equatable {
         public let percent: Int
         public let charging: Bool
+
+        public init(percent: Int, charging: Bool) {
+            self.percent = percent
+            self.charging = charging
+        }
     }
 
     public static let request: [UInt8] = [0x02]
