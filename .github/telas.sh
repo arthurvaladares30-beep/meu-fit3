@@ -3,7 +3,7 @@
 set -euo pipefail
 APP=build/Build/Products/Debug-iphonesimulator/MeuFit3.app
 ID=com.meufit3.app
-# `ligar` escolhe o aparelho e o liga; roda antes, junto com a compilação.
+# `ligar` escolhe o aparelho e o liga. Só depois de compilar: os dois juntos deixam o Mac lento.
 if [ "${1:-}" = ligar ]; then
   DEVICE=$(xcrun simctl list devices available -j | python3 -c "
 import json, sys
