@@ -1,0 +1,73 @@
+# Compila e testa o Meu Fit3 num Mac do GitHub. O .ipa sai sem assinatura: quem assina é a pessoa
+# que instala, com o próprio Apple ID.
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compilar
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versões
+        run: xcodebuild -version && swift --version
+
+      - name: Testes do protocolo, da música e do Spotify
+        run: cd Fit3Kit && swift test
+
+      - name: Gerar o projeto
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Compilar para o iPhone, sem assinatura
+        run: |
+          set -o pipefail
+          xcodebuild -project MeuFit3.xcodeproj -scheme MeuFit3 -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee device.log | { grep -E 'error:|warning:|BUILD' || true; }
+
+      - name: Telas no simulador
+        run: |
+          set -o pipefail
+          xcodebuild -project MeuFit3.xcodeproj -scheme MeuFit3 -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee simulator.log | { grep -E 'error:|BUILD' || true; }
+          bash .github/telas.sh
+
+      - name: Empacotar
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/MeuFit3.app Payload/
+          zip -qry MeuFit3.ipa Payload
+          ls -l MeuFit3.ipa
+          plutil -p Payload/MeuFit3.app/Info.plist | grep -E 'Bluetooth|BackgroundModes|bluetooth-central|audio|DisplayName|Identifier'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultado
+          if-no-files-found: ignore
+          path: |
+            MeuFit3.ipa
+            telas/
+            *.log
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest MeuFit3.ipa --target "$GITHUB_SHA" --title "Meu Fit3" \
+            --notes "Versão mais recente, compilada de ${GITHUB_SHA::7}. O passo a passo está na página inicial do repositório."

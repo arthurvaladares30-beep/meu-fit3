@@ -1,0 +1,291 @@
+// Meu Fit3 – app de iPhone para a Galaxy Fit3.
+// SPDX-License-Identifier: GPL-3.0-only
+import Combine
+import Fit3Kit
+import Foundation
+import UIKit
+
+/// Liga a tela de música da pulseira ao Spotify.
+///
+/// O iOS só deixa um app controlar o Apple Music; no Spotify, os comandos passam pela internet, pela
+/// API oficial. Um toque no pulso acorda o app em segundo plano por alguns segundos, o bastante
+/// para o comando ir e a pulseira receber a faixa nova.
+@MainActor
+final class MusicController: ObservableObject {
+    static let shared = MusicController()
+
+    @Published private(set) var nowPlaying: NowPlaying?
+    @Published private(set) var isLoggedIn = false
+    @Published private(set) var loginEndsAt: Date?
+    /// O que impede a música agora, em uma frase, ou nil.
+    @Published private(set) var problem: String?
+    @Published private(set) var clientID: String
+
+    private let session = MediaSession(appId: "com.spotify.music", appTitle: "Spotify", maxVolume: PhoneVolume.steps)
+    private let band = BandManager.shared
+    private let log = Logbook.shared
+    private var player: SpotifyPlayer?
+
+    private var commands = 0
+    private var lastCommand: Task<Void, Never>?
+    private var polling: Task<Void, Never>?
+    private var bandScreenOpen = false
+    private var appOpen = false
+    private let background = BackgroundTime()
+
+    private init() {
+        clientID = UserDefaults.standard.string(forKey: "spotify.clientID") ?? ""
+        session.volume = { MainActor.assumeIsolated { (PhoneVolume.level, PhoneVolume.headset) } }
+        session.send = { [band] in band.sendMedia($0) }
+        session.onAction = { [weak self] action in MainActor.assumeIsolated { self?.act(action) } }
+        session.onScreen = { [weak self] open in MainActor.assumeIsolated { self?.bandScreen(open: open) } }
+        session.onVolume = { [weak self] command in
+            MainActor.assumeIsolated {
+                PhoneVolume.apply(command)
+                Task {
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    self?.session.sendVolume()
+                }
+            }
+        }
+        band.onMediaMessage = { [weak self] message in
+            MainActor.assumeIsolated {
+                self?.background.extend()
+                self?.session.handle(message)
+            }
+        }
+        band.onSessionReady = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.background.extend()
+                self?.session.connected()
+                Task { await self?.refresh() }
+            }
+        }
+        band.onSessionLost = { [weak self] in MainActor.assumeIsolated { self?.session.disconnected() } }
+        if !clientID.isEmpty { usePlayer(clientID: clientID, tokens: SpotifyKeychain.load()) }
+        if isLoggedIn { show(nil) }
+    }
+
+    private func usePlayer(clientID: String, tokens: SpotifyTokens?) {
+        let network = URLSession(configuration: .ephemeral)
+        let player = SpotifyPlayer(clientID: clientID, tokens: tokens) { request in
+            let (data, response) = try await network.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return (data, http)
+        }
+        player.onTokens = { [weak self] tokens in
+            SpotifyKeychain.save(tokens)
+            self?.isLoggedIn = tokens != nil
+            self?.loginEndsAt = tokens?.loginEndsAt
+        }
+        self.player = player
+        isLoggedIn = tokens != nil
+        loginEndsAt = tokens?.loginEndsAt
+    }
+
+    // MARK: Login
+
+    /// `authenticate` abre a página do Spotify e devolve o endereço da volta.
+    func logIn(clientID text: String, authenticate: (URL) async throws -> URL) async {
+        guard let id = SpotifyLogin.cleanClientID(text) else {
+            problem = "Confira o Client ID: são 32 letras e números"
+            return
+        }
+        problem = nil
+        clientID = id
+        UserDefaults.standard.set(id, forKey: "spotify.clientID")
+        usePlayer(clientID: id, tokens: nil)
+        guard let player else { return }
+        let verifier = SpotifyLogin.randomString()
+        let state = SpotifyLogin.randomString(bytes: 16)
+        // Fechar a página de login não é um erro.
+        guard let callback = try? await authenticate(SpotifyLogin.authorizeURL(clientID: id, verifier: verifier, state: state))
+        else { return }
+        guard let code = SpotifyLogin.code(from: callback, state: state) else {
+            problem = "O Spotify não liberou o acesso. Tente de novo"
+            return
+        }
+        do {
+            try await player.finishLogin(code: code, verifier: verifier)
+            log.add("Spotify conectado")
+            show(nil)
+            await refresh()
+            updatePolling()
+        } catch {
+            explain(error)
+        }
+    }
+
+    func logOut() {
+        player?.logOut()
+        polling?.cancel()
+        polling = nil
+        problem = nil
+        nowPlaying = nil
+        session.update(nil)
+    }
+
+    // MARK: O que está tocando
+
+    func appBecame(open: Bool) {
+        appOpen = open
+        updatePolling()
+    }
+
+    private func bandScreen(open: Bool) {
+        bandScreenOpen = open
+        updatePolling()
+    }
+
+    /// Pergunta ao Spotify de tempos em tempos só enquanto alguém está olhando.
+    private func updatePolling() {
+        guard isLoggedIn, appOpen || bandScreenOpen else {
+            polling?.cancel()
+            polling = nil
+            return
+        }
+        guard polling == nil else { return }
+        polling = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+    }
+
+    func refresh() async {
+        guard let player, player.isLoggedIn else { return }
+        let ticket = commands
+        do {
+            let state = try await player.current()
+            // Um comando mandado enquanto a resposta vinha deixa esta leitura velha.
+            guard ticket == commands else { return }
+            problem = nil
+            show(state)
+        } catch {
+            guard ticket == commands else { return }
+            explain(error)
+        }
+    }
+
+    /// Sem nada ativo, a última faixa fica pausada na pulseira, para o botão de tocar continuar lá.
+    private func show(_ state: NowPlaying?) {
+        var shown = state ?? nowPlaying ?? NowPlaying(title: "Spotify", artist: "Toque para ouvir", isPlaying: false)
+        if state == nil {
+            shown.positionMs = shown.position(at: Date())
+            shown.isPlaying = false
+            shown.observedAt = Date()
+        }
+        nowPlaying = shown
+        session.update(shown)
+    }
+
+    // MARK: Botões da pulseira e do app
+
+    func act(_ action: BandMedia.RemoteAction) {
+        guard let player, player.isLoggedIn else {
+            session.update(NowPlaying(title: "Entre no Spotify", artist: "no app Meu Fit3", isPlaying: false))
+            return
+        }
+        background.extend()
+        commands += 1
+        let ticket = commands
+        log.add("Música: \(action)")
+        // Responde no pulso na hora. Se o comando falhar, volta ao que era.
+        let before = nowPlaying
+        if action == .playPause, var state = nowPlaying {
+            state.positionMs = state.position(at: Date())
+            state.observedAt = Date()
+            state.isPlaying.toggle()
+            nowPlaying = state
+            session.update(state)
+        }
+        let previous = lastCommand
+        lastCommand = Task {
+            await previous?.value // na ordem em que foram tocados
+            do {
+                try await player.perform(action)
+                problem = nil
+            } catch {
+                guard ticket == commands else { return }
+                nowPlaying = before
+                session.update(before)
+                explain(error)
+                return
+            }
+            // O Spotify leva um instante para trocar de faixa.
+            Task {
+                for wait in [700_000_000, 1_500_000_000] as [UInt64] {
+                    try? await Task.sleep(nanoseconds: wait)
+                    guard ticket == commands else { return }
+                    await refresh()
+                }
+            }
+        }
+    }
+
+    /// Diz o problema no app e, quando a pessoa precisa agir, também na tela da pulseira.
+    private func explain(_ error: Error) {
+        log.add("Spotify: \(error)")
+        var onBand: (String, String)?
+        switch error as? SpotifyError {
+        case .needsLogin?:
+            problem = "O acesso ao Spotify venceu. Entre de novo"
+            onBand = ("Entre no Spotify", "no app Meu Fit3")
+            polling?.cancel()
+            polling = nil
+        case .premiumRequired?:
+            problem = "O Spotify só aceita este controle em contas Premium"
+            onBand = ("Spotify Premium", "necessário para controlar")
+        case .noDevice?:
+            problem = "Abra o Spotify no iPhone e toque uma música"
+            onBand = ("Abra o Spotify", "no iPhone")
+        case .restricted?:
+            problem = "O Spotify não aceitou o comando nesta faixa"
+        case .rateLimited(let until)?:
+            problem = "O Spotify pediu uma pausa até \(until.formatted(date: .omitted, time: .shortened))"
+        case .offline?:
+            problem = "Sem internet no iPhone"
+        case .server?, nil:
+            problem = "O Spotify não respondeu. Tente daqui a pouco"
+        }
+        if let onBand { session.update(NowPlaying(title: onBand.0, artist: onBand.1, isPlaying: false)) }
+    }
+
+    #if DEBUG
+    func showDemo(loggedIn: Bool) {
+        clientID = loggedIn ? "0123456789abcdef0123456789abcdef" : ""
+        isLoggedIn = loggedIn
+        loginEndsAt = Date().addingTimeInterval(180 * 86400)
+        nowPlaying = loggedIn ? NowPlaying(title: "Aquarela", artist: "Toquinho", durationMs: 252_000,
+                                           positionMs: 74_000, isPlaying: true) : nil
+    }
+    #endif
+}
+
+/// Segura o app acordado por alguns segundos depois de um sinal da pulseira, para a rede terminar.
+@MainActor
+final class BackgroundTime {
+    private var task = UIBackgroundTaskIdentifier.invalid
+    private var end: DispatchWorkItem?
+
+    func extend(seconds: TimeInterval = 20) {
+        if task == .invalid {
+            task = UIApplication.shared.beginBackgroundTask(withName: "Musica") { [weak self] in
+                MainActor.assumeIsolated { self?.finish() }
+            }
+        }
+        end?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.finish() } }
+        end = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func finish() {
+        end?.cancel()
+        end = nil
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+    }
+}

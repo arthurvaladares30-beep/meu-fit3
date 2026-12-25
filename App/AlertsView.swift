@@ -1,0 +1,138 @@
+// Meu Fit3 – app de iPhone para a Galaxy Fit3.
+// SPDX-License-Identifier: GPL-3.0-only
+import SwiftUI
+
+struct AlertApp: Identifiable, Hashable {
+    let name: String
+    var bundleId: String?
+    var id: String { name }
+
+    static let all = [
+        AlertApp(name: "WhatsApp", bundleId: "net.whatsapp.WhatsApp"),
+        AlertApp(name: "WhatsApp Business", bundleId: "net.whatsapp.WhatsAppSMB"),
+        AlertApp(name: "Mensagens"),
+        AlertApp(name: "Instagram", bundleId: "com.burbn.instagram"),
+        AlertApp(name: "Gmail", bundleId: "com.google.Gmail"),
+        AlertApp(name: "Mail"),
+        AlertApp(name: "Telegram", bundleId: "ph.telegra.Telegraph"),
+        AlertApp(name: "Messenger", bundleId: "com.facebook.Messenger"),
+        AlertApp(name: "Outlook", bundleId: "com.microsoft.Office.Outlook"),
+        AlertApp(name: "Discord", bundleId: "com.hammerandchisel.discord"),
+        AlertApp(name: "TikTok", bundleId: "com.zhiliaoapp.musically"),
+        AlertApp(name: "iFood", bundleId: "br.com.brainweb.ifood"),
+    ]
+}
+
+struct AlertsView: View {
+    @EnvironmentObject private var icons: NotificationIconStore
+    @State private var otherApp = ""
+    @State private var opened: AlertApp?
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(AlertApp.all) { app in
+                    Button { opened = app } label: {
+                        HStack(spacing: 12) {
+                            AppIcon(name: app.name)
+                            RowText(title: app.name, detail: status(app.name)).foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            } footer: {
+                Text("O iOS não deixa um app ler os avisos dos outros. Quem leva cada aviso até aqui é uma automação do app Atalhos, que você cria uma vez por app.")
+            }
+            Section("Outro app") {
+                TextField("Nome do app", text: $otherApp).autocorrectionDisabled()
+                Button("Continuar") { opened = AlertApp(name: otherApp.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                    .disabled(NotificationIconStore.clean(otherApp) == nil)
+            }
+        }
+        .navigationTitle("Avisos")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $opened) { AlertGuide(app: $0) }
+        #if DEBUG
+        .onAppear { if Demo.screen == "avisos", UserDefaults.standard.bool(forKey: "guia") { opened = AlertApp.all[0] } }
+        #endif
+    }
+
+    private func status(_ name: String) -> String {
+        guard let date = icons.lastReceived(name) else { return "Desligado" }
+        return "Último aviso em \(date.formatted(date: .abbreviated, time: .shortened))"
+    }
+}
+
+struct AppIcon: View {
+    @EnvironmentObject private var icons: NotificationIconStore
+    let name: String
+    var size: CGFloat = 32
+
+    var body: some View {
+        let _ = icons.revision
+        Image(uiImage: icons.icon(for: icons.identity(name: name), size: size * 3))
+            .resizable()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Passo a passo da automação de um app.
+struct AlertGuide: View {
+    @EnvironmentObject private var icons: NotificationIconStore
+    @Environment(\.dismiss) private var dismiss
+    let app: AlertApp
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    step(1, "Abra o app Atalhos, vá em Automação e toque em +")
+                    step(2, "Procure por notificação e escolha o gatilho de quando chega uma notificação. Selecione \(app.name)")
+                    step(3, "Deixe a automação ligada, para rodar sozinha, e desligue o aviso de execução")
+                    step(4, "Adicione a ação Mostrar no Fit3")
+                    step(5, "Em Título e em Mensagem, escolha a variável Notificação. Toque nela de novo para trocar pelo título e pela mensagem")
+                    step(6, "Em App, escreva \(app.name)")
+                } header: {
+                    Text("No app Atalhos")
+                } footer: {
+                    Text("Não use a variável Entrada do Atalho: o aviso chega vazio. Se o título não aparecer, deixe só a mensagem. Os nomes podem mudar um pouco conforme a versão do iOS.")
+                }
+                Section {
+                    Link("Abrir o app Atalhos", destination: URL(string: "shortcuts://create-automation")!)
+                    TestAlertButton(app: app.name, title: "Ana", message: "Chego em 10 minutos")
+                } footer: {
+                    Text("O teste mostra como um aviso de \(app.name) fica na pulseira.")
+                }
+                Section {
+                    Text("Para o aviso sair do pulso quando você ler no iPhone, crie outra automação: ao abrir \(app.name), ação Limpar avisos do Fit3, com o mesmo nome.")
+                        .font(.subheadline)
+                } header: {
+                    Text("Opcional")
+                }
+            }
+            .navigationTitle(app.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { dismiss() } } }
+            .task { await downloadIcon() }
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)").font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(Color.accentColor).frame(width: 16)
+            Text(text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Sem internet, fica o círculo com a letra: não vale um erro na tela.
+    private func downloadIcon() async {
+        let identity = icons.identity(name: app.name)
+        guard identity.appId >= 100, icons.picture(for: identity) == nil,
+              let image = try? await AppStoreIcons.icon(name: app.name, bundleId: app.bundleId) else { return }
+        icons.setPicture(image, for: identity)
+    }
+}
