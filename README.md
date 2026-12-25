@@ -70,7 +70,7 @@ automação para cada app:
 ## Compilar
 
 Cada mudança é compilada e testada num Mac do GitHub ([build.yml](.github/workflows/build.yml)). Num Mac:
-`brew install xcodegen && xcodegen generate`, e abra o `MeuFit3.xcodeproj`. Os testes do núcleo rodam com
+`bash .github/projeto.sh`, e abra o `MeuFit3.xcodeproj`. Os testes do núcleo rodam com
 `cd Fit3Kit && swift test`.
 
 ## Créditos e licença

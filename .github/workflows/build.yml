@@ -14,11 +14,7 @@ concurrency:
   group: compilar
   cancel-in-progress: true
 
-env:
-  HOMEBREW_NO_AUTO_UPDATE: 1
-  HOMEBREW_NO_INSTALL_CLEANUP: 1
-
-# Cada parte usa um tipo de Mac: quando falta um deles no GitHub, as outras andam.
+# Macs Intel: os de chip Apple podem ficar sem vaga no GitHub, e aí nada começa.
 jobs:
   testes:
     runs-on: macos-15-intel
@@ -34,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Gerar o projeto
-        run: which xcodegen || brew install xcodegen; xcodegen generate
+        run: bash .github/projeto.sh
       - name: Compilar para o iPhone, sem assinatura
         run: |
           set -o pipefail
@@ -57,12 +53,12 @@ jobs:
           path: MeuFit3.ipa
 
   telas:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Gerar o projeto
-        run: which xcodegen || brew install xcodegen; xcodegen generate
+        run: bash .github/projeto.sh
       - name: Compilar para o simulador
         run: |
           set -o pipefail
