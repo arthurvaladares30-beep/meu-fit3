@@ -35,7 +35,7 @@ struct SpotifyView: View {
 
     @ViewBuilder private var setup: some View {
         Section {
-            Text("O Spotify pede que você crie uma chave sua, uma única vez. É grátis e precisa de conta Premium.")
+            Text("O Spotify pede uma chave sua, criada uma única vez. A chave é grátis, mas a sua conta precisa ser Premium.")
         }
         Section {
             Link("Abrir o painel do Spotify", destination: URL(string: "https://developer.spotify.com/dashboard")!)

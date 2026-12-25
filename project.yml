@@ -37,7 +37,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: O Meu Fit3 usa o Bluetooth para falar com a sua Galaxy Fit3.
         # bluetooth-central: reconectar e receber os botões da pulseira em segundo plano.
-        # audio: só para a opção "Funcionar com o app fechado" das chamadas.
+        # audio: só para a opção "Vibrar com o app em segundo plano" das chamadas.
         UIBackgroundModes: [bluetooth-central, audio]
     settings:
       base:

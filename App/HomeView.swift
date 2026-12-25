@@ -170,14 +170,14 @@ struct HomeView: View {
     private var callsSection: some View {
         Section {
             Toggle("Vibrar quando ligarem", isOn: $callsEnabled)
-            Toggle("Funcionar com o app fechado", isOn: Binding(
+            Toggle("Vibrar com o app em segundo plano", isOn: Binding(
                 get: { keepAlive },
                 set: { keepAlive = $0; KeepAlive.shared.enabled = $0 }))
                 .disabled(!callsEnabled)
         } header: {
             Text("Chamadas")
         } footer: {
-            Text("O iOS não informa quem está ligando. A segunda opção mantém o Meu Fit3 acordado em segundo plano e gasta um pouco mais de bateria.")
+            Text("O iOS não informa quem está ligando. A segunda opção mantém o Meu Fit3 acordado e gasta um pouco mais de bateria. Não feche o app no seletor de apps: a pulseira para de receber tudo.")
         }
     }
 }
