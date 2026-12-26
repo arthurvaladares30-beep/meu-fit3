@@ -3,7 +3,7 @@
 import AVFoundation
 import Fit3Kit
 
-/// Toca um alarme no iPhone quando a pulseira procura o celular, e faz a pulseira vibrar quando é ela que sumiu.
+/// Toca um alarme no iPhone quando a pulseira procura o celular, e faz a pulseira tocar quando é ela que sumiu.
 @MainActor
 final class PhoneFinder: ObservableObject {
     static let shared = PhoneFinder()
@@ -13,6 +13,7 @@ final class PhoneFinder: ObservableObject {
     private let band = BandManager.shared
     private var player: AVAudioPlayer?
     private var attempt = 0
+    private var bandAttempt = 0
 
     func start() {
         band.listeners[SapService.findPhone] = { message in
@@ -21,6 +22,7 @@ final class PhoneFinder: ObservableObject {
     }
 
     private func handle(_ message: [UInt8]) {
+        if FindBand.isStopped(message) { callingBand = false }
         guard let request = FindPhone.request(message) else { return }
         switch request {
         case .start:
@@ -61,21 +63,22 @@ final class PhoneFinder: ObservableObject {
         ringing = false
     }
 
-    /// Usa o toque de chamada, o único aviso que continua vibrando.
     func callBand() {
         guard !callingBand, band.isReady else { return }
         callingBand = true
-        band.startRinging(name: "Estou aqui")
+        band.send(to: SapService.findPhone, FindBand.start)
+        bandAttempt += 1
+        let current = bandAttempt
         Task {
-            try? await Task.sleep(for: .seconds(15))
-            stopCallingBand()
+            try? await Task.sleep(for: .seconds(FindBand.seconds))
+            if bandAttempt == current { callingBand = false }
         }
     }
 
     func stopCallingBand() {
         guard callingBand else { return }
         callingBand = false
-        band.endCall(answered: true)
+        band.send(to: SapService.findPhone, FindBand.stop)
     }
 
     /// Meio segundo em WAV: um bipe e um silêncio.

@@ -12,6 +12,7 @@ final class KeepAlive {
     private var player: AVAudioPlayer?
     private var observing = false
     private var release: DispatchWorkItem?
+    private var awakeUntil = Date.distantPast
     private let key = "keepAlive.enabled"
 
     var enabled: Bool {
@@ -26,7 +27,9 @@ final class KeepAlive {
 
     /// Usa o som por alguns segundos, sem parar a música dos outros apps. O iPhone só conta o volume
     /// certo, e só deixa mudá-lo com a tela apagada, a um app com som ativo.
+    /// Um pedido curto não encurta um mais longo: mexer no volume não corta o alarme de achar o iPhone.
     func wake(seconds: TimeInterval = 12) {
+        awakeUntil = max(awakeUntil, Date().addingTimeInterval(seconds))
         release?.cancel()
         release = nil
         if player?.isPlaying != true {
@@ -40,7 +43,7 @@ final class KeepAlive {
             try? AVAudioSession.sharedInstance().setActive(false)
         }
         release = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + awakeUntil.timeIntervalSinceNow, execute: work)
     }
 
     private func start() {

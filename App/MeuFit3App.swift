@@ -34,6 +34,11 @@ struct MeuFit3App: App {
             if Demo.screen != nil { return }
             #endif
             MusicController.shared.appBecame(open: phase == .active)
+            if phase == .active { AgendaSync.shared.checkForChanges() }
+            if phase == .background { AgendaSync.shared.scheduleRefresh() }
+        }
+        .backgroundTask(.appRefresh(AgendaSync.refreshTask)) {
+            await AgendaSync.shared.refreshInBackground()
         }
     }
 }
@@ -46,12 +51,9 @@ enum Demo {
 
     static func applyIfRequested() {
         guard let screen, screen != "inicio" else { return }
-        // Depois do CoreBluetooth avisar que o simulador não tem Bluetooth.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            BandManager.shared.showDemo()
-            MusicController.shared.showDemo(loggedIn: screen != "login")
-            FaceControl.shared.showDemo()
-        }
+        BandManager.shared.showDemo()
+        MusicController.shared.showDemo(loggedIn: screen != "login")
+        FaceControl.shared.showDemo()
     }
 }
 #endif

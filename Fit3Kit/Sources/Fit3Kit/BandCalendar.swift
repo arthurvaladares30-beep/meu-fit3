@@ -54,6 +54,7 @@ public enum BandCalendar {
     static let maxMessage = 980
     static let maxText = 100
     static let maxEvents = 70
+    static let maxEventsPerMessage = 10
 
     public static func request(_ m: [UInt8]) -> Request? {
         guard let first = m.first, first & 0x40 == 0 else { return nil }
@@ -87,7 +88,8 @@ public enum BandCalendar {
         var size = 30
         for event in events.prefix(maxEvents) {
             let extra = entry(event, index: 0, detailed: detailed, timeZone: timeZone, now: now).count + 4
-            if size + extra > maxMessage, !packets[packets.count - 1].isEmpty {
+            let count = packets[packets.count - 1].count
+            if count == maxEventsPerMessage || (count > 0 && size + extra > maxMessage) {
                 if packets.count == (detailed ? 16 : 11) { break }
                 packets.append([])
                 size = 30
@@ -116,35 +118,9 @@ public enum BandCalendar {
         return out
     }
 
-    /// O próximo compromisso, para a tela inicial da agenda.
-    public static func next(_ events: [BandEvent], timeZone: TimeZone = .current, now: Date = Date()) -> [UInt8] {
-        guard let first = events.first else { return [0x43] }
-        var out: [UInt8] = [0xc0, 9, 0]
-        out += LE.u16(events.count)
-        out += zoneField(timeZone, at: now)
-        out += info(first, timeZone: timeZone, now: now)
-        return out
-    }
-
-    public static func upcoming(_ events: [BandEvent], timeZone: TimeZone = .current, now: Date = Date()) -> [UInt8] {
-        guard !events.isEmpty else { return [0x43] }
-        var entries: [[UInt8]] = []
-        var size = 11
-        for event in events.prefix(10) {
-            var bytes: [UInt8] = [1, UInt8(entries.count)]
-            bytes += info(event, timeZone: timeZone, now: now)
-            bytes += status(event)
-            if size + bytes.count > maxMessage { break }
-            size += bytes.count
-            entries.append(bytes)
-        }
-        var out: [UInt8] = [0xc1, 3, 0]
-        out += LE.u16(events.count)
-        out += zoneField(timeZone, at: now)
-        out += [16, UInt8(entries.count)]
-        for bytes in entries { out += bytes }
-        return out
-    }
+    /// Resposta a `next` e `upcoming`. O app oficial manda sempre isto, com ou sem eventos: a pulseira usa a
+    /// lista que já recebeu.
+    public static let noData: [UInt8] = [0x43]
 
     /// `firstWeekday`: 1 é domingo, 2 é segunda.
     public static func settings(firstWeekday: Int, timeZone: TimeZone = .current, now: Date = Date()) -> [UInt8] {
@@ -185,9 +161,11 @@ public enum BandCalendar {
         if e.isAllDay { return 1 }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        if calendar.isDate(e.start, inSameDayAs: e.end) { return 0 }
+        // Quem termina à meia-noite em ponto ainda é do dia anterior.
+        let end = max(e.start, e.end.addingTimeInterval(-1))
+        if calendar.isDate(e.start, inSameDayAs: end) { return 0 }
         if calendar.isDate(e.start, inSameDayAs: now) { return 2 }
-        return calendar.isDate(e.end, inSameDayAs: now) ? 3 : 4
+        return calendar.isDate(end, inSameDayAs: now) ? 3 : 4
     }
 
     private static func status(_ e: BandEvent) -> [UInt8] { [14, e.isDeclined ? 1 : 0] }

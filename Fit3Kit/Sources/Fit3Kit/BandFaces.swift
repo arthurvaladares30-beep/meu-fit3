@@ -77,7 +77,7 @@ public enum BandFaces {
     }
 }
 
-/// Achar o celular (serviço 2).
+/// Achar o celular e achar a pulseira (serviço 2).
 public enum FindPhone {
     public enum Request { case start, stop }
 
@@ -95,4 +95,14 @@ public enum FindPhone {
 
     /// A pessoa achou o celular e parou o som por ele.
     public static let found: [UInt8] = [0x42, 0, 0]
+}
+
+/// O iPhone faz a pulseira tocar. Ela para sozinha depois de `seconds`.
+public enum FindBand {
+    public static let seconds = 180
+    public static let start: [UInt8] = [0x03, 1, UInt8(seconds), 2, 0]
+    public static let stop: [UInt8] = [0x04, 3, 0]
+
+    /// A pessoa parou o toque na pulseira, ou ela confirmou o nosso `stop`.
+    public static func isStopped(_ m: [UInt8]) -> Bool { m.first.map { $0 & 0x3f == 4 } ?? false }
 }

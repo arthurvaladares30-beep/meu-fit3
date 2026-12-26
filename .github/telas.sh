@@ -47,10 +47,12 @@ case "$1" in
     shot conta dark -demo conta
     shot avisos dark -demo avisos
     shot guia dark -demo avisos -guia YES
+    shot ajustes dark -demo ajustes
+    ;;
+  3)
     shot agenda dark -demo agenda
     shot mostradores dark -demo mostradores
     shot clima dark -demo clima
-    shot ajustes dark -demo ajustes
     xcrun simctl ui "$DEVICE" content_size accessibility-large
     shot letra-grande dark -demo pronto
     ;;

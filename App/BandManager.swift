@@ -79,6 +79,8 @@ final class BandManager: NSObject, ObservableObject {
     /// Agenda, mostradores, clima e achar o celular: cada um escuta o seu serviço.
     var listeners: [Int: ([UInt8]) -> Void] = [:]
     var readyActions: [() -> Void] = []
+    /// A cada mensagem da pulseira, de qualquer serviço.
+    var onActivity: () -> Void = {}
     var onSessionReady: () -> Void = {}
     var onSessionLost: () -> Void = {}
 
@@ -539,6 +541,7 @@ final class BandManager: NSObject, ObservableObject {
         default:
             listeners[service]?(message)
         }
+        onActivity()
     }
 
     private func handleNotification(_ message: [UInt8]) {
@@ -708,6 +711,9 @@ extension BandManager: CBCentralManagerDelegate {
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "demo") != nil { return }
+        #endif
         switch central.state {
         case .poweredOn:
             if let p = peripheral {

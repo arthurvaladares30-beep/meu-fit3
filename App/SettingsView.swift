@@ -24,6 +24,7 @@ struct SettingsView: View {
             }
             Section {
                 Link("Código e créditos", destination: URL(string: "https://github.com/arthurvaladares30-beep/meu-fit3")!)
+                LabeledContent("Versão do app", value: AppVersion.text)
             } footer: {
                 Text("Software livre, licença GPL-3.0. Sem relação com a Samsung, a Apple ou o Spotify.")
             }
@@ -37,6 +38,14 @@ struct SettingsView: View {
         } message: {
             Text("Nada é apagado da pulseira. Você pode conectar de novo depois.")
         }
+    }
+}
+
+enum AppVersion {
+    /// Por exemplo "0.2.0 (16)". O número entre parênteses muda a cada versão publicada.
+    static var text: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
     }
 }
 

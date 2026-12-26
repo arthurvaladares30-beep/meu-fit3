@@ -58,8 +58,39 @@ final class BandCalendarTests: XCTestCase {
         XCTAssertEqual(packets.reduce(0) { $0 + Int($1[9]) }, 40)
     }
 
-    func testNothingUpcoming() {
-        XCTAssertEqual(BandCalendar.next([], timeZone: zone, now: now), [0x43])
-        XCTAssertEqual(BandCalendar.upcoming([], timeZone: zone, now: now), [0x43])
+    func testAtMostTenEventsPerMessage() {
+        for detailed in [false, true] {
+            let packets = BandCalendar.week((0..<25).map { _ in event() }, detailed: detailed, sequence: 1,
+                                            updatedAt: 1, timeZone: zone, now: now)
+            XCTAssertTrue(packets.allSatisfy { $0[9] <= 10 && $0.count <= 980 })
+            XCTAssertEqual(packets.reduce(0) { $0 + Int($1[9]) }, 25)
+        }
+        let short = BandCalendar.week((0..<25).map { _ in event() }, detailed: false, sequence: 1,
+                                      updatedAt: 1, timeZone: zone, now: now)
+        XCTAssertEqual(short.map { Int($0[9]) }, [10, 10, 5])
+    }
+
+    /// O campo 5 diz como o evento cai em relação a hoje.
+    private func kind(_ start: Double, _ end: Double) throws -> UInt8 {
+        // Meia-noite de 14/11/2023 em -03:00, com "agora" às 19:13 do mesmo dia.
+        let midnight = Date(timeIntervalSince1970: 1_699_930_800)
+        let e = BandEvent(id: 5, title: "Oi", start: midnight.addingTimeInterval(start * 3600),
+                          end: midnight.addingTimeInterval(end * 3600), timeZone: zone)
+        let bytes = BandCalendar.detail(e, timeZone: zone, now: now).hex
+        let mark = try XCTUnwrap(bytes.range(of: "04024f6905"))
+        return try XCTUnwrap(UInt8(bytes[mark.upperBound...].prefix(2), radix: 16))
+    }
+
+    func testEventEndingAtMidnightStaysInItsDay() throws {
+        XCTAssertEqual(try kind(22, 24), 0)
+        XCTAssertEqual(try kind(22, 24.5), 2)
+        XCTAssertEqual(try kind(-2, 1), 3)
+        XCTAssertEqual(try kind(-2, 24), 3)
+        XCTAssertEqual(try kind(-2, 30), 4)
+        XCTAssertEqual(try kind(24, 24), 0)
+    }
+
+    func testNextEventComesFromTheList() {
+        XCTAssertEqual(BandCalendar.noData, [0x43])
     }
 }

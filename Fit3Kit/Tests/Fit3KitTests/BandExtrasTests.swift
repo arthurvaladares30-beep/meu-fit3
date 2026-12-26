@@ -30,6 +30,15 @@ final class BandExtrasTests: XCTestCase {
         XCTAssertEqual(FindPhone.reply(to: .stop, ok: false).hex, "4100010300000000")
     }
 
+    func testFindBand() {
+        XCTAssertEqual(FindBand.start.hex, "0301b40200")
+        XCTAssertEqual(FindBand.stop.hex, "040300")
+        XCTAssertTrue(FindBand.isStopped([0x04, 3, 1]))
+        XCTAssertTrue(FindBand.isStopped([0x44, 0, 0]))
+        XCTAssertFalse(FindBand.isStopped([0x43, 0, 0]))
+        XCTAssertFalse(FindBand.isStopped([]))
+    }
+
     func testWeatherPacket() throws {
         let start = 1_700_000_000
         let hours = (0..<48).map { start - 86_400 + $0 * 3600 }

@@ -7,7 +7,7 @@ App de iPhone para a pulseira Samsung Galaxy Fit3 (SM-R390), em português.
 - **Agenda:** os eventos do iPhone e do Google Agenda no app Calendário da pulseira (em teste).
 - **Mostradores:** troca entre os que já estão na pulseira.
 - **Clima:** a previsão da cidade que você escolher, do [Open-Meteo](https://open-meteo.com) (em teste).
-- **Achar:** a pulseira toca o iPhone, e o iPhone faz a pulseira vibrar (em teste).
+- **Achar:** a pulseira toca o iPhone, e o iPhone toca a pulseira (em teste).
 - **Chamadas:** a pulseira vibra quando o iPhone toca. O iOS não informa quem está ligando.
 
 Precisa de iOS 17 ou mais novo. Os avisos de outros apps precisam do iOS 27, e a música, do Spotify Premium.
@@ -18,7 +18,7 @@ Precisa de iOS 17 ou mais novo. Os avisos de outros apps precisam do iOS 27, e a
 ## Instalar pelo Windows
 
 O app não está na App Store. Você instala com o seu Apple ID gratuito, e ele vale por **7 dias**. Depois
-é só instalar de novo por cima: nada se perde.
+é só instalar de novo por cima: nada se perde. A versão instalada aparece no app, em **Ajustes** (a engrenagem).
 
 1. No PC, instale o **iTunes** e o **iCloud** pelos links da página do [Sideloadly](https://sideloadly.io),
    que são as versões do site da Apple. As da Microsoft Store não servem.
@@ -71,6 +71,8 @@ No iOS 26 ou mais antigo, esse gatilho só existe para SMS, iMessage e e-mail.
 - Se você fechar o app no seletor de apps, a pulseira para de receber avisos e comandos até ele ser aberto de novo.
 - Com o app em segundo plano, a faixa no pulso se atualiza quando você abre ou usa a tela de música. O iOS não deixa
   o app acompanhar o Spotify o tempo todo.
+- A agenda vai do Calendário do iPhone para a pulseira: ao conectar, ao abrir o app e de tempos em tempos em segundo
+  plano, na hora que o iOS deixar. As tarefas do Google não passam para o Calendário do iPhone.
 - O volume pela pulseira é experimental e pode funcionar só com o app aberto.
 - Capas de álbum e mostradores novos usam um tipo de Bluetooth que o iPhone não abre para apps.
 - O iOS não deixa apps recusarem chamadas.

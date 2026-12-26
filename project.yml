@@ -12,7 +12,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
+    # No GitHub vira o número da compilação, para dar para saber qual versão está no iPhone.
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
@@ -39,7 +40,10 @@ targets:
         NSCalendarsFullAccessUsageDescription: O Meu Fit3 lê os seus eventos para mostrar no Calendário da pulseira.
         # bluetooth-central: reconectar e receber os botões da pulseira em segundo plano.
         # audio: só para a opção "Vibrar com o app em segundo plano" das chamadas.
-        UIBackgroundModes: [bluetooth-central, audio]
+        # fetch: conferir a agenda de tempos em tempos.
+        UIBackgroundModes: [bluetooth-central, audio, fetch]
+        # Sem o identificador do app, que o Sideloadly troca ao assinar.
+        BGTaskSchedulerPermittedIdentifiers: [meufit3.agenda]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.meufit3.app

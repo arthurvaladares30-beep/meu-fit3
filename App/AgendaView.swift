@@ -1,6 +1,7 @@
 // Meu Fit3 – app de iPhone para a Galaxy Fit3.
 // SPDX-License-Identifier: GPL-3.0-only
 import AppIntents
+import BackgroundTasks
 import CryptoKit
 import EventKit
 import Fit3Kit
@@ -10,6 +11,8 @@ import SwiftUI
 @MainActor
 final class AgendaSync: ObservableObject {
     static let shared = AgendaSync()
+    /// O mesmo nome está em BGTaskSchedulerPermittedIdentifiers, no project.yml.
+    nonisolated static let refreshTask = "meufit3.agenda"
 
     @Published private(set) var allowed = EKEventStore.authorizationStatus(for: .event) == .fullAccess
     @Published private(set) var lastSent: Date?
@@ -21,6 +24,8 @@ final class AgendaSync: ObservableObject {
     private let defaults = UserDefaults.standard
     private var pending: Task<Void, Never>?
     private var attempt = 0
+    private let background = BackgroundTime()
+    private var lastCheck = Date.distantPast
 
     private init() {
         lastSent = defaults.object(forKey: "agenda.lastSent") as? Date
@@ -32,6 +37,7 @@ final class AgendaSync: ObservableObject {
             MainActor.assumeIsolated { AgendaSync.shared.handle(message) }
         }
         band.readyActions.append { MainActor.assumeIsolated { AgendaSync.shared.announce() } }
+        band.onActivity = { MainActor.assumeIsolated { AgendaSync.shared.checkNowAndThen() } }
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
             MainActor.assumeIsolated { AgendaSync.shared.announceSoon() }
         }
@@ -50,6 +56,7 @@ final class AgendaSync: ObservableObject {
     func sync() -> Bool {
         refreshPermission()
         guard allowed, band.isReady else { return false }
+        store.refreshSourcesIfNecessary()
         defaults.removeObject(forKey: "agenda.digest")
         waiting = true
         attempt += 1
@@ -78,6 +85,43 @@ final class AgendaSync: ObservableObject {
 
     private func reply(_ message: [UInt8]) { band.send(to: SapService.calendar, message) }
 
+    // MARK: Conferir sozinho
+
+    /// Só chama a pulseira se a agenda mudou desde o último envio.
+    func checkForChanges() {
+        guard band.isReady else { return }
+        lastCheck = Date()
+        refreshPermission()
+        guard allowed else { return }
+        // Pede ao iPhone para buscar no Google. O que chegar depois avisa por EKEventStoreChanged.
+        store.refreshSourcesIfNecessary()
+        if digest(of: week()) != defaults.string(forKey: "agenda.digest") { reply(BandCalendar.changed) }
+    }
+
+    /// Cada sinal da pulseira acorda o app por alguns segundos, mesmo em segundo plano.
+    private func checkNowAndThen() {
+        guard Date().timeIntervalSince(lastCheck) > 15 * 60, band.isReady else { return }
+        background.extend()
+        checkForChanges()
+    }
+
+    /// Pede ao iPhone para abrir o app em segundo plano de vez em quando. Quem escolhe a hora é o iOS.
+    func scheduleRefresh() {
+        guard allowed else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
+        request.earliestBeginDate = Date().addingTimeInterval(30 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    /// O iOS dá cerca de 30 segundos.
+    func refreshInBackground() async {
+        scheduleRefresh()
+        for _ in 0..<12 where !band.isReady { try? await Task.sleep(for: .seconds(1)) }
+        guard band.isReady else { return }
+        checkForChanges()
+        try? await Task.sleep(for: .seconds(8)) // tempo de o iPhone buscar e a pulseira receber
+    }
+
     // MARK: Pedidos da pulseira
 
     private func handle(_ message: [UInt8]) {
@@ -88,10 +132,8 @@ final class AgendaSync: ObservableObject {
             reply(BandCalendar.settings(firstWeekday: Calendar.current.firstWeekday))
         case .holidays:
             reply(BandCalendar.noHolidays)
-        case .next where allowed:
-            reply(BandCalendar.next(upcoming().filter { !$0.isDeclined }))
-        case .upcoming where allowed:
-            reply(BandCalendar.upcoming(upcoming()))
+        case .next, .upcoming:
+            reply(BandCalendar.noData)
         case .week(let lastSync, let detailed) where allowed:
             sendWeek(lastSync: lastSync, detailed: detailed)
         case .detail(let id, let start) where allowed:
@@ -106,10 +148,7 @@ final class AgendaSync: ObservableObject {
         let events = week()
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         var updatedAt = Int64(defaults.double(forKey: "agenda.updatedAt"))
-        // O dia entra na conta porque "começa hoje" e "termina hoje" mudam à meia-noite.
-        let content = BandCalendar.week(events, detailed: true, sequence: 0, updatedAt: 0).flatMap { $0 }
-        let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
-        let digest = SHA256.hash(data: Data(content) + Data("\(day)".utf8)).map { String(format: "%02x", $0) }.joined()
+        let digest = self.digest(of: events)
         if digest != defaults.string(forKey: "agenda.digest") || updatedAt == 0 {
             updatedAt = now
             defaults.set(digest, forKey: "agenda.digest")
@@ -129,6 +168,13 @@ final class AgendaSync: ObservableObject {
         defaults.set(lastCount, forKey: "agenda.lastCount")
     }
 
+    /// O dia entra na conta porque "começa hoje" e "termina hoje" mudam à meia-noite.
+    private func digest(of events: [BandEvent]) -> String {
+        let content = BandCalendar.week(events, detailed: true, sequence: 0, updatedAt: 0).flatMap { $0 }
+        let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        return SHA256.hash(data: Data(content) + Data("\(day)".utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
     // MARK: Calendário do iPhone
 
     /// De ontem até daqui a 7 dias, como o app oficial: dia todo primeiro, depois por horário.
@@ -136,11 +182,6 @@ final class AgendaSync: ObservableObject {
         let today = Calendar.current.startOfDay(for: Date())
         return events(from: today.addingTimeInterval(-86_400), to: today.addingTimeInterval(7 * 86_400))
             .sorted { ($0.isAllDay ? 0 : 1, $0.start, $0.title) < ($1.isAllDay ? 0 : 1, $1.start, $1.title) }
-    }
-
-    private func upcoming() -> [BandEvent] {
-        events(from: Date(), to: Date().addingTimeInterval(86_400))
-            .sorted { ($0.isAllDay ? 1 : 0, $0.start, $0.title) < ($1.isAllDay ? 1 : 0, $1.start, $1.title) }
     }
 
     private func events(from start: Date, to end: Date) -> [BandEvent] {
@@ -248,7 +289,7 @@ struct AgendaView: View {
             } header: {
                 Text("Mandar para a pulseira")
             } footer: {
-                Text("Os eventos dos próximos 7 dias vão para o app Calendário da pulseira. Eles se atualizam ao conectar e quando a agenda muda com o Meu Fit3 aberto. Esta parte é nova e ainda está em teste.")
+                Text("Os eventos dos próximos 7 dias vão para o app Calendário da pulseira. O app confere mudanças sozinho de tempos em tempos, também em segundo plano. Para mandar na hora, toque em Atualizar agora. Esta parte é nova e ainda está em teste.")
             }
         }
         .textCase(nil)
