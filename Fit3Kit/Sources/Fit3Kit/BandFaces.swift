@@ -11,6 +11,13 @@ public struct BandFace: Equatable, Identifiable {
     public let style: UInt8
     public let isCurrent: Bool
 
+    public init(number: Int, wireId: UInt8, style: UInt8, isCurrent: Bool) {
+        self.number = number
+        self.wireId = wireId
+        self.style = style
+        self.isCurrent = isCurrent
+    }
+
     public var id: String { "\(number)-\(style)" }
     /// Os de número acima de 255 a pulseira mostra, mas não aceita por este comando.
     public var isSelectable: Bool { (1...255).contains(number) && style <= 9 }
