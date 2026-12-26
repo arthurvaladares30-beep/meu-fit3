@@ -14,6 +14,7 @@ struct AlertApp: Identifiable, Hashable {
         AlertApp(name: "Instagram", bundleId: "com.burbn.instagram"),
         AlertApp(name: "Gmail", bundleId: "com.google.Gmail"),
         AlertApp(name: "Mail"),
+        AlertApp(name: "Google Agenda", bundleId: "com.google.calendar"),
         AlertApp(name: "Telegram", bundleId: "ph.telegra.Telegraph"),
         AlertApp(name: "Messenger", bundleId: "com.facebook.Messenger"),
         AlertApp(name: "Outlook", bundleId: "com.microsoft.Office.Outlook"),
@@ -80,6 +81,25 @@ struct AppIcon: View {
     }
 }
 
+/// Um passo numerado.
+struct GuideStep: View {
+    let number: Int
+    let text: String
+
+    init(_ number: Int, _ text: String) {
+        self.number = number
+        self.text = text
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)").font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(Color.accentColor).frame(width: 16)
+            Text(text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Passo a passo da automação de um app.
 struct AlertGuide: View {
     @EnvironmentObject private var icons: NotificationIconStore
@@ -90,13 +110,13 @@ struct AlertGuide: View {
         NavigationStack {
             List {
                 Section {
-                    step(1, "Abra o app Atalhos, vá em Automações e toque em +")
-                    step(2, "Na busca, digite notificação e adicione a opção da categoria Automação que fala em receber uma notificação. Escolha \(app.name)")
-                    step(3, "Deixe a automação ligada e desligue o aviso ao executar")
-                    step(4, "Busque Fit3 e adicione Mostrar no Fit3")
-                    step(5, "Em Título, escolha a variável Notificação. Toque nela de novo e troque para Título")
-                    step(6, "Em Mensagem, faça o mesmo e troque para Mensagem")
-                    step(7, "Em App, escreva \(app.name)")
+                    GuideStep(1, "Abra o app Atalhos, vá em Automações e toque em +")
+                    GuideStep(2, "Na busca, digite notificação e adicione a opção da categoria Automação que fala em receber uma notificação. Escolha \(app.name)")
+                    GuideStep(3, "Deixe a automação ligada e desligue o aviso ao executar")
+                    GuideStep(4, "Busque Fit3 e adicione Mostrar no Fit3")
+                    GuideStep(5, "Em Título, escolha a variável Notificação. Toque nela de novo e troque para Título")
+                    GuideStep(6, "Em Mensagem, faça o mesmo e troque para Mensagem")
+                    GuideStep(7, "Em App, escreva \(app.name)")
                 } header: {
                     Text("No app Atalhos")
                 } footer: {
@@ -121,14 +141,6 @@ struct AlertGuide: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { dismiss() } } }
             .task { await downloadIcon() }
         }
-    }
-
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("\(number)").font(.body.monospacedDigit().weight(.semibold)).foregroundStyle(Color.accentColor).frame(width: 16)
-            Text(text)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     /// Sem internet, fica o círculo com a letra: não vale um erro na tela.

@@ -19,6 +19,7 @@ public enum SapService {
     public static let weather = 5
     public static let watchface = 6
     public static let notifications = 7
+    public static let calendar = 8
     public static let media = 9
     public static let health = 10
     public static let settings = 11
@@ -30,6 +31,7 @@ public enum SapService {
         case weather: return "WEATHER"
         case watchface: return "FACE"
         case notifications: return "NOTI"
+        case calendar: return "CALENDAR"
         case media: return "MEDIA"
         case health: return "HEALTH"
         case settings: return "SETTINGS"

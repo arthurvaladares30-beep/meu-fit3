@@ -36,6 +36,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: O Meu Fit3 usa o Bluetooth para falar com a sua Galaxy Fit3.
+        NSCalendarsFullAccessUsageDescription: O Meu Fit3 lê os seus eventos para mostrar no Calendário da pulseira.
         # bluetooth-central: reconectar e receber os botões da pulseira em segundo plano.
         # audio: só para a opção "Vibrar com o app em segundo plano" das chamadas.
         UIBackgroundModes: [bluetooth-central, audio]

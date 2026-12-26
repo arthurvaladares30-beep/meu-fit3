@@ -3,7 +3,7 @@
 import Fit3Kit
 import SwiftUI
 
-enum Route: String, Hashable { case spotify, alerts, settings, log }
+enum Route: String, Hashable { case spotify, alerts, agenda, settings, log }
 
 struct HomeView: View {
     @EnvironmentObject private var band: BandManager
@@ -29,6 +29,7 @@ struct HomeView: View {
                 }
                 musicSection
                 alertsSection
+                agendaSection
                 callsSection
             }
             .textCase(nil)
@@ -40,6 +41,7 @@ struct HomeView: View {
                 switch route {
                 case .spotify: SpotifyView()
                 case .alerts: AlertsView()
+                case .agenda: AgendaView()
                 case .settings: SettingsView()
                 case .log: LogView()
                 }
@@ -51,6 +53,7 @@ struct HomeView: View {
             switch Demo.screen {
             case "login", "conta": path = [.spotify]
             case "avisos": path = [.alerts]
+            case "agenda": path = [.agenda]
             case "ajustes": path = [.settings]
             case "pulseira": choosingBand = true
             default: break
@@ -163,6 +166,18 @@ struct HomeView: View {
         let active = AlertApp.all.filter { icons.lastReceived($0.name) != nil }.map(\.name)
         if active.isEmpty { return "WhatsApp, Instagram, Mensagens e outros" }
         return active.prefix(3).joined(separator: ", ") + (active.count > 3 ? " e mais \(active.count - 3)" : "")
+    }
+
+    // MARK: Agenda
+
+    private var agendaSection: some View {
+        Section {
+            NavigationLink(value: Route.agenda) {
+                RowText(title: "Calendário da pulseira", detail: "Eventos do iPhone e do Google Agenda")
+            }
+        } header: {
+            Text("Agenda")
+        }
     }
 
     // MARK: Chamadas

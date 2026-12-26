@@ -76,6 +76,8 @@ final class BandManager: NSObject, ObservableObject {
 
     // Música: quem cuida é o MusicController. Sempre chamados na fila principal.
     var onMediaMessage: ([UInt8]) -> Void = { _ in }
+    /// Agenda: quem cuida é o AgendaSync.
+    var onCalendarMessage: ([UInt8]) -> Void = { _ in }
     var onSessionReady: () -> Void = {}
     var onSessionLost: () -> Void = {}
 
@@ -398,6 +400,11 @@ final class BandManager: NSObject, ObservableObject {
         send(service: SapService.media, message)
     }
 
+    func sendCalendar(_ message: [UInt8]) {
+        guard setupStage == .complete else { return }
+        send(service: SapService.calendar, message)
+    }
+
     // MARK: Conexão
 
     private func savedPeripheral() -> CBPeripheral? {
@@ -528,6 +535,8 @@ final class BandManager: NSObject, ObservableObject {
             if let action = CallCodec.parseBandAction(message) { handleCallAction(action) }
         case SapService.media:
             onMediaMessage(message)
+        case SapService.calendar:
+            onCalendarMessage(message)
         default:
             break
         }
@@ -630,6 +639,7 @@ final class BandManager: NSObject, ObservableObject {
         let gen = generation
         after(0.3, gen) { $0.requestBattery() }
         after(0.9, gen) { $0.onSessionReady() }
+        after(2, gen) { $0.sendCalendar(BandCalendar.changed) }
         flushOutbox()
     }
 

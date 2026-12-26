@@ -9,6 +9,7 @@ struct MeuFit3App: App {
     init() {
         // Cria tudo já na abertura: em segundo plano (Bluetooth ou Atalhos) nenhuma tela é montada.
         _ = MusicController.shared
+        AgendaSync.shared.start()
         CallMonitor.shared.start()
         KeepAlive.shared.startIfEnabled()
         #if DEBUG
