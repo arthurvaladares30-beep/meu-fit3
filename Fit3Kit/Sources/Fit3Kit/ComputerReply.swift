@@ -46,7 +46,7 @@ public struct LineReader {
         rest += bytes
         var lines: [String] = []
         while let end = rest.firstIndex(of: 10) {
-            let line = String(decoding: rest[..<end], as: UTF8.self).trimmingCharacters(in: .whitespaces)
+            let line = String(decoding: rest[..<end], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             rest.removeSubrange(...end)
             if !line.isEmpty { lines.append(line) }
         }
