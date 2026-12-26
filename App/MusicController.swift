@@ -235,7 +235,8 @@ final class MusicController: ObservableObject {
                 log.add("Spotify: falhou em \(seconds(since: started)), \(error)")
                 guard ticket == commands else { return }
                 // Pausado com o iPhone bloqueado, o Spotify dorme e some da internet. Quem o acorda é o iOS.
-                if action == .playPause, error as? SpotifyError == .noDevice, before?.isPlaying != true, await PlayShortcut.shared.run() {
+                let wantsMusic = action == .playPause ? before?.isPlaying != true : action != .stop
+                if wantsMusic, error as? SpotifyError == .noDevice, await PlayShortcut.shared.run() {
                     log.add("Pedi ao app Atalhos para tocar")
                     waits = [3_000_000_000, 4_000_000_000]
                 } else {

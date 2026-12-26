@@ -57,9 +57,9 @@ struct PlayShortcutSection: View {
                 Link("Abrir o app Atalhos", destination: URL(string: "shortcuts://")!)
             }
         } header: {
-            Text("Tocar com o iPhone bloqueado")
+            Text("Tocar depois de muito tempo parado")
         } footer: {
-            Text("Ligue só se a música pausada não voltar pela pulseira com o iPhone bloqueado. Precisa do iOS 27.")
+            Text("Depois de um tempo parado, o Spotify dorme e só o iOS o acorda. Com isto ligado, a pulseira volta a tocar mesmo assim. Precisa do iOS 27.")
         }
     }
 }
