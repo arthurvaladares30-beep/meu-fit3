@@ -7,3 +7,4 @@ Payload/
 *.log
 .DS_Store
 aparelho.txt
+*.exe

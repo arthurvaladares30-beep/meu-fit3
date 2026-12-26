@@ -52,6 +52,7 @@ case "$1" in
   3)
     shot agenda dark -demo agenda
     shot mostradores dark -demo mostradores
+    shot instalando dark -demo mostradores -abrir 92
     shot clima dark -demo clima
     xcrun simctl ui "$DEVICE" content_size accessibility-large
     shot letra-grande dark -demo pronto

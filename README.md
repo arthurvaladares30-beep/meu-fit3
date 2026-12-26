@@ -74,8 +74,8 @@ No iOS 26 ou mais antigo, esse gatilho só existe para SMS, iMessage e e-mail.
 - A agenda vai do Calendário do iPhone para a pulseira: ao conectar, ao abrir o app e de tempos em tempos em segundo
   plano, na hora que o iOS deixar. As tarefas do Google não passam para o Calendário do iPhone.
 - O volume pela pulseira é experimental e pode funcionar só com o app aberto.
-- Capas de álbum e mostradores novos usam um tipo de Bluetooth que o iPhone não abre para apps. A instalação de
-  mostradores com a ajuda de um computador por perto está em teste.
+- Capas de álbum e mostradores novos usam um tipo de Bluetooth que o iPhone não abre para apps. Para instalar um
+  mostrador, um computador com Windows por perto envia o arquivo: o programa está em [`PC`](PC).
 - Com a música pausada e o iPhone bloqueado, o iOS pode pôr o Spotify para dormir. Aí só o app Atalhos o acorda: ligue
   **Acordar o Spotify pelo Atalhos** em **Música**.
 - O iOS não deixa apps recusarem chamadas.

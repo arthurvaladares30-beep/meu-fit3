@@ -3,26 +3,36 @@
 import Fit3Kit
 import UIKit
 
-/// Combina com a pulseira a chegada de um mostrador novo. O arquivo em si vem de um computador por
-/// perto, por Bluetooth clássico. Qualquer falha fecha a recepção na pulseira e não muda a tela dela.
+/// Instala um mostrador novo: pede o arquivo ao computador, pelo Wi-Fi, e combina a chegada com a
+/// pulseira. Quem envia é o computador, por Bluetooth clássico. Qualquer falha fecha a recepção.
 @MainActor
 final class FaceInstaller: ObservableObject {
     static let shared = FaceInstaller()
 
     enum Step: Equatable {
-        case idle, preparing, waitingForComputer, done
+        case idle, findingComputer, preparing, waitingForComputer, sending(Int), done
         case failed(String)
     }
 
     @Published private(set) var step: Step = .idle
     @Published private(set) var face: CatalogFace?
 
-    var isBusy: Bool { step == .preparing || step == .waitingForComputer }
+    /// A busca não achou o computador: a tela oferece digitar o endereço dele.
+    @Published private(set) var computerMissing = false
 
-    private enum Stage { case none, install, offer, open, transfer }
+    var isBusy: Bool {
+        switch step {
+        case .findingComputer, .preparing, .waitingForComputer, .sending: return true
+        case .idle, .done, .failed: return false
+        }
+    }
+
+    private enum Stage { case none, computer, install, offer, open, transfer }
     private var stage: Stage = .none
     private var size = 0
+    private var delivered = false
     private var timer: Task<Void, Never>?
+    private let computer = ComputerLink()
     private let band = BandManager.shared
     private let log = Logbook.shared
 
@@ -35,14 +45,36 @@ final class FaceInstaller: ObservableObject {
     func install(_ new: CatalogFace) {
         guard !isBusy, band.isReady else { return }
         face = new
-        step = .preparing
+        step = .findingComputer
+        delivered = false
         UIApplication.shared.isIdleTimerDisabled = true
-        log.add("Mostrador \(new.number): pedindo para instalar")
-        Task {
-            do { size = try await FaceStore.shared.size(new) } catch { return fail("Não deu para falar com o catálogo. Confira a internet") }
-            guard step == .preparing else { return }
+        log.add("Mostrador \(new.number): procurando o computador")
+        advance(.computer, wait: 90)
+        computer.ask(new.number) { [weak self] in self?.handleComputer($0) }
+    }
+
+    private func handleComputer(_ event: ComputerLink.Event) {
+        switch event {
+        case .reply(.size(let bytes)):
+            guard stage == .computer, let face else { return }
+            log.add("Mostrador \(face.number): o computador tem o arquivo, pedindo para instalar")
+            computerMissing = false
+            size = bytes
+            step = .preparing
             advance(.install, wait: 30)
-            band.send(to: SapService.watchface, FaceTransfer.install(new.number))
+            band.send(to: SapService.watchface, FaceTransfer.install(face.number))
+        case .reply(.waiting): break
+        case .reply(.progress(let percent)): if stage == .transfer { step = .sending(percent) }
+        case .reply(.delivered):
+            delivered = true
+            log.add("Mostrador: o computador entregou o arquivo")
+            if stage == .transfer { advance(.transfer, wait: 60) }
+        case .reply(.failed(let reason)): fail(reason)
+        case .closed: if !delivered { fail("O computador parou de responder. Tente de novo") }
+        case .notFound:
+            computerMissing = true
+            fail("Não achei o computador. Abra o programa Meu Fit3 nele, no mesmo Wi-Fi do iPhone")
+        case .denied: fail("Libere em Ajustes > Apps > Meu Fit3 > Rede Local")
         }
     }
 
@@ -86,7 +118,11 @@ final class FaceInstaller: ObservableObject {
         timer = Task {
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
-            fail(next == .transfer ? "O computador não enviou o arquivo em 5 minutos" : "A pulseira parou de responder")
+            switch next {
+            case .computer: fail("O computador demorou demais para baixar o mostrador")
+            case .transfer: fail(delivered ? "A pulseira recebeu o arquivo, mas não disse se instalou. Veja nela" : "O computador não enviou o arquivo em 5 minutos")
+            default: fail("A pulseira parou de responder")
+            }
         }
     }
 
@@ -98,12 +134,20 @@ final class FaceInstaller: ObservableObject {
     private func finish(_ result: Step) {
         timer?.cancel()
         timer = nil
+        computer.stop()
         if stage == .open || stage == .transfer { band.send(to: SapService.files, FaceTransfer.close) }
         stage = .none
         step = result
         UIApplication.shared.isIdleTimerDisabled = false
         FaceControl.shared.load()
     }
+
+    #if DEBUG
+    func showDemo(_ example: CatalogFace) {
+        face = example
+        step = .sending(41)
+    }
+    #endif
 
     private static func reason(_ status: Int) -> String {
         switch status {

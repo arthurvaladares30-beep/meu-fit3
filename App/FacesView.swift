@@ -76,6 +76,12 @@ struct FacesView: View {
         .task {
             if band.isReady { control.load() }
             await store.load()
+            #if DEBUG
+            if let example = store.faces.first(where: { $0.number == UserDefaults.standard.integer(forKey: "abrir") }) {
+                FaceInstaller.shared.showDemo(example)
+                opened = example
+            }
+            #endif
         }
     }
 
@@ -199,6 +205,7 @@ private struct FaceSheet: View {
     @ObservedObject private var control = FaceControl.shared
     @ObservedObject private var installer = FaceInstaller.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var address = ComputerLink.address
     let face: CatalogFace
 
     private var mine: BandFace? { control.faces.first { $0.number == face.number } }
@@ -210,7 +217,8 @@ private struct FaceSheet: View {
                     FacePictureView(face: face).frame(maxWidth: 180).frame(maxWidth: .infinity)
                 }
                 .listRowBackground(Color.clear)
-                if let mine { use(mine) } else { bring }
+                if let mine { use(mine) }
+                bring
             }
             .navigationTitle(face.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -230,8 +238,10 @@ private struct FaceSheet: View {
             if installer.face == face {
                 switch installer.step {
                 case .idle: EmptyView()
-                case .preparing: HStack { Text("Combinando com a pulseira"); Spacer(); ProgressView() }
-                case .waitingForComputer: HStack { Text("Esperando o computador enviar"); Spacer(); ProgressView() }
+                case .findingComputer: working("Procurando o computador")
+                case .preparing: working("Combinando com a pulseira")
+                case .waitingForComputer: working("O computador vai começar a enviar")
+                case .sending(let percent): ProgressView(value: Double(percent), total: 100) { Text(percent < 100 ? "Enviando, \(percent)%" : "A pulseira está instalando") }
                 case .done: Label("Instalado na pulseira", systemImage: "checkmark")
                 case .failed(let reason): ProblemRow(text: reason)
                 }
@@ -239,13 +249,27 @@ private struct FaceSheet: View {
             if installer.isBusy {
                 Button("Cancelar", role: .destructive) { installer.cancel() }
             } else {
-                Button("Instalar com ajuda do computador") { installer.install(face) }.disabled(!band.isReady)
+                if installer.computerMissing {
+                    TextField("Endereço do computador", text: $address)
+                        .keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never)
+                }
+                Button(mine == nil ? "Instalar na pulseira" : "Instalar de novo") {
+                    ComputerLink.address = address
+                    installer.install(face)
+                }
+                .disabled(!band.isReady)
             }
         } header: {
-            Text("Ainda não está na pulseira")
+            if mine == nil { Text("Ainda não está na pulseira") }
         } footer: {
-            Text("Em teste. O iPhone combina a instalação, mas o arquivo precisa sair de um computador por perto, porque o iOS não abre para apps o Bluetooth que a pulseira usa para receber arquivos.")
+            Text(installer.computerMissing && !installer.isBusy
+                 ? "O endereço aparece na janela do programa, no computador."
+                 : "Quem envia o arquivo é o seu computador. Deixe o programa Meu Fit3 aberto nele, no mesmo Wi-Fi e perto da pulseira.")
         }
         .textCase(nil)
+    }
+
+    private func working(_ text: String) -> some View {
+        HStack { Text(text); Spacer(); ProgressView() }
     }
 }

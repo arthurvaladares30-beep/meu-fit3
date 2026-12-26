@@ -54,9 +54,9 @@ final class FaceStore: ObservableObject {
         let file = folder.appendingPathComponent("\(face.number).png")
         let task = Task<UIImage?, Never> { [network] in
             if let saved = UIImage(contentsOfFile: file.path) { return saved }
-            guard let (head, _) = try? await Self.bytes(face.fileURL, 0..<FaceFile.headBytes, network),
+            guard let head = try? await Self.bytes(face.fileURL, 0..<FaceFile.headBytes, network),
                   let range = FaceFile.pictureRange(head: head),
-                  let (body, _) = try? await Self.bytes(face.fileURL, range, network),
+                  let body = try? await Self.bytes(face.fileURL, range, network),
                   let image = FaceFile.picture(body).flatMap(Self.image) else { return nil }
             try? image.pngData()?.write(to: file)
             return image
@@ -67,22 +67,14 @@ final class FaceStore: ObservableObject {
         return image
     }
 
-    /// O tamanho do arquivo inteiro, que a pulseira quer saber antes de receber.
-    func size(_ face: CatalogFace) async throws -> Int {
-        let (_, total) = try await Self.bytes(face.fileURL, 0..<1, network)
-        guard total > 0 else { throw URLError(.badServerResponse) }
-        return total
-    }
-
     /// Só um pedaço do arquivo: ele tem uns 2 MB, e a imagem, 0,1 MB.
-    private nonisolated static func bytes(_ url: URL, _ range: Range<Int>, _ network: URLSession) async throws -> ([UInt8], Int) {
+    private nonisolated static func bytes(_ url: URL, _ range: Range<Int>, _ network: URLSession) async throws -> [UInt8] {
         var request = URLRequest(url: url)
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let (data, response) = try await network.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 206 else { throw URLError(.badServerResponse) }
-        let total = http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int($0) } ?? 0
-        return ([UInt8](data), total)
+        return [UInt8](data)
     }
 
     private nonisolated static func image(_ picture: FacePicture) -> UIImage? {
