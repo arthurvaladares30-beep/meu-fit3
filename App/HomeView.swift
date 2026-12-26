@@ -3,12 +3,14 @@
 import Fit3Kit
 import SwiftUI
 
-enum Route: String, Hashable { case spotify, alerts, agenda, settings, log }
+enum Route: String, Hashable { case spotify, alerts, faces, agenda, weather, settings, log }
 
 struct HomeView: View {
     @EnvironmentObject private var band: BandManager
     @EnvironmentObject private var music: MusicController
     @EnvironmentObject private var icons: NotificationIconStore
+    @ObservedObject private var weather = WeatherSync.shared
+    @ObservedObject private var finder = PhoneFinder.shared
     @AppStorage("calls.enabled") private var callsEnabled = true
     @State private var keepAlive = KeepAlive.shared.enabled
     @State private var choosingBand = false
@@ -29,7 +31,7 @@ struct HomeView: View {
                 }
                 musicSection
                 alertsSection
-                agendaSection
+                bandSection
                 callsSection
             }
             .textCase(nil)
@@ -41,12 +43,17 @@ struct HomeView: View {
                 switch route {
                 case .spotify: SpotifyView()
                 case .alerts: AlertsView()
+                case .faces: FacesView()
                 case .agenda: AgendaView()
+                case .weather: WeatherView()
                 case .settings: SettingsView()
                 case .log: LogView()
                 }
             }
             .sheet(isPresented: $choosingBand) { BandPicker() }
+            .alert("A pulseira está procurando o iPhone", isPresented: Binding(get: { finder.ringing }, set: { _ in })) {
+                Button("Achei") { finder.found() }
+            }
         }
         #if DEBUG
         .onAppear {
@@ -54,6 +61,8 @@ struct HomeView: View {
             case "login", "conta": path = [.spotify]
             case "avisos": path = [.alerts]
             case "agenda": path = [.agenda]
+            case "mostradores": path = [.faces]
+            case "clima": path = [.weather]
             case "ajustes": path = [.settings]
             case "pulseira": choosingBand = true
             default: break
@@ -168,15 +177,25 @@ struct HomeView: View {
         return active.prefix(3).joined(separator: ", ") + (active.count > 3 ? " e mais \(active.count - 3)" : "")
     }
 
-    // MARK: Agenda
+    // MARK: Na pulseira
 
-    private var agendaSection: some View {
+    private var bandSection: some View {
         Section {
-            NavigationLink(value: Route.agenda) {
-                RowText(title: "Calendário da pulseira", detail: "Eventos do iPhone e do Google Agenda")
+            NavigationLink(value: Route.faces) {
+                RowText(title: "Mostradores", detail: "Trocar o visual da tela")
             }
+            NavigationLink(value: Route.agenda) {
+                RowText(title: "Agenda", detail: "Eventos do iPhone e do Google Agenda")
+            }
+            NavigationLink(value: Route.weather) {
+                RowText(title: "Clima", detail: weather.city?.name ?? "Escolher a cidade")
+            }
+            Button(finder.callingBand ? "Parar de procurar" : "Achar a pulseira") {
+                if finder.callingBand { finder.stopCallingBand() } else { finder.callBand() }
+            }
+            .disabled(!band.isReady)
         } header: {
-            Text("Agenda")
+            Text("Na pulseira")
         }
     }
 

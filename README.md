@@ -5,6 +5,9 @@ App de iPhone para a pulseira Samsung Galaxy Fit3 (SM-R390), em português.
 - **Música:** tocar, pausar, avançar e voltar no Spotify pela pulseira, com o nome da faixa no pulso.
 - **Avisos:** WhatsApp, Instagram, Mensagens e outros aparecem na pulseira, pelo app Atalhos (iOS 27).
 - **Agenda:** os eventos do iPhone e do Google Agenda no app Calendário da pulseira (em teste).
+- **Mostradores:** troca entre os que já estão na pulseira.
+- **Clima:** a previsão da cidade que você escolher, do [Open-Meteo](https://open-meteo.com) (em teste).
+- **Achar:** a pulseira toca o iPhone, e o iPhone faz a pulseira vibrar (em teste).
 - **Chamadas:** a pulseira vibra quando o iPhone toca. O iOS não informa quem está ligando.
 
 Precisa de iOS 17 ou mais novo. Os avisos de outros apps precisam do iOS 27, e a música, do Spotify Premium.
@@ -84,7 +87,7 @@ GPL-3.0. Este app existe graças a:
 
 - [Lun0105/bringing_fit3_into_IOS](https://github.com/Lun0105/bringing_fit3_into_IOS): conexão, avisos, ícones e chamadas
 - [Vinizera-ai/samsung-app-for-ios](https://github.com/Vinizera-ai/samsung-app-for-ios): mensagens de música
-- [yuriyurin/Fit3-App](https://github.com/yuriyurin/Fit3-App): comportamento do player da pulseira
+- [yuriyurin/Fit3-App](https://github.com/yuriyurin/Fit3-App): comportamento do player, clima e mostradores
 - [GokulArumugam/Fit3Bridge](https://github.com/GokulArumugam/Fit3Bridge): estudo do protocolo
 
 Projeto independente, sem relação com a Samsung, a Apple ou o Spotify.

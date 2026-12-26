@@ -10,6 +10,9 @@ struct MeuFit3App: App {
         // Cria tudo já na abertura: em segundo plano (Bluetooth ou Atalhos) nenhuma tela é montada.
         _ = MusicController.shared
         AgendaSync.shared.start()
+        FaceControl.shared.start()
+        WeatherSync.shared.start()
+        PhoneFinder.shared.start()
         CallMonitor.shared.start()
         KeepAlive.shared.startIfEnabled()
         #if DEBUG
@@ -47,6 +50,7 @@ enum Demo {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             BandManager.shared.showDemo()
             MusicController.shared.showDemo(loggedIn: screen != "login")
+            FaceControl.shared.showDemo()
         }
     }
 }

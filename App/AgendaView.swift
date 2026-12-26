@@ -28,9 +28,10 @@ final class AgendaSync: ObservableObject {
     }
 
     func start() {
-        band.onCalendarMessage = { message in
+        band.listeners[SapService.calendar] = { message in
             MainActor.assumeIsolated { AgendaSync.shared.handle(message) }
         }
+        band.readyActions.append { MainActor.assumeIsolated { AgendaSync.shared.announce() } }
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
             MainActor.assumeIsolated { AgendaSync.shared.announceSoon() }
         }
@@ -53,7 +54,7 @@ final class AgendaSync: ObservableObject {
         waiting = true
         attempt += 1
         let current = attempt
-        band.sendCalendar(BandCalendar.changed)
+        reply(BandCalendar.changed)
         Task {
             try? await Task.sleep(for: .seconds(15))
             if attempt == current { waiting = false }
@@ -66,11 +67,16 @@ final class AgendaSync: ObservableObject {
         pending?.cancel()
         pending = Task {
             try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            refreshPermission()
-            if allowed, band.isReady { band.sendCalendar(BandCalendar.changed) }
+            if !Task.isCancelled { announce() }
         }
     }
+
+    private func announce() {
+        refreshPermission()
+        if allowed { reply(BandCalendar.changed) }
+    }
+
+    private func reply(_ message: [UInt8]) { band.send(to: SapService.calendar, message) }
 
     // MARK: Pedidos da pulseira
 
@@ -79,18 +85,18 @@ final class AgendaSync: ObservableObject {
         refreshPermission()
         switch request {
         case .settings:
-            band.sendCalendar(BandCalendar.settings(firstWeekday: Calendar.current.firstWeekday))
+            reply(BandCalendar.settings(firstWeekday: Calendar.current.firstWeekday))
         case .holidays:
-            band.sendCalendar(BandCalendar.noHolidays)
+            reply(BandCalendar.noHolidays)
         case .next where allowed:
-            band.sendCalendar(BandCalendar.next(upcoming().filter { !$0.isDeclined }))
+            reply(BandCalendar.next(upcoming().filter { !$0.isDeclined }))
         case .upcoming where allowed:
-            band.sendCalendar(BandCalendar.upcoming(upcoming()))
+            reply(BandCalendar.upcoming(upcoming()))
         case .week(let lastSync, let detailed) where allowed:
             sendWeek(lastSync: lastSync, detailed: detailed)
         case .detail(let id, let start) where allowed:
             let found = week().first { $0.id == id && Int64($0.start.timeIntervalSince1970) == start / 1000 }
-            if let found { band.sendCalendar(BandCalendar.detail(found)) }
+            if let found { reply(BandCalendar.detail(found)) }
         default:
             break
         }
@@ -115,7 +121,7 @@ final class AgendaSync: ObservableObject {
         let sequence = UInt8(truncatingIfNeeded: defaults.integer(forKey: "agenda.sequence") + 1)
         defaults.set(Int(sequence), forKey: "agenda.sequence")
         for packet in BandCalendar.week(events, detailed: detailed, sequence: sequence, updatedAt: updatedAt) {
-            band.sendCalendar(packet)
+            reply(packet)
         }
         lastSent = Date()
         lastCount = events.count

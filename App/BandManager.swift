@@ -76,8 +76,9 @@ final class BandManager: NSObject, ObservableObject {
 
     // Música: quem cuida é o MusicController. Sempre chamados na fila principal.
     var onMediaMessage: ([UInt8]) -> Void = { _ in }
-    /// Agenda: quem cuida é o AgendaSync.
-    var onCalendarMessage: ([UInt8]) -> Void = { _ in }
+    /// Agenda, mostradores, clima e achar o celular: cada um escuta o seu serviço.
+    var listeners: [Int: ([UInt8]) -> Void] = [:]
+    var readyActions: [() -> Void] = []
     var onSessionReady: () -> Void = {}
     var onSessionLost: () -> Void = {}
 
@@ -400,9 +401,9 @@ final class BandManager: NSObject, ObservableObject {
         send(service: SapService.media, message)
     }
 
-    func sendCalendar(_ message: [UInt8]) {
+    func send(to service: Int, _ message: [UInt8]) {
         guard setupStage == .complete else { return }
-        send(service: SapService.calendar, message)
+        send(service: service, message)
     }
 
     // MARK: Conexão
@@ -535,10 +536,8 @@ final class BandManager: NSObject, ObservableObject {
             if let action = CallCodec.parseBandAction(message) { handleCallAction(action) }
         case SapService.media:
             onMediaMessage(message)
-        case SapService.calendar:
-            onCalendarMessage(message)
         default:
-            break
+            listeners[service]?(message)
         }
     }
 
@@ -639,7 +638,7 @@ final class BandManager: NSObject, ObservableObject {
         let gen = generation
         after(0.3, gen) { $0.requestBattery() }
         after(0.9, gen) { $0.onSessionReady() }
-        after(2, gen) { $0.sendCalendar(BandCalendar.changed) }
+        after(2, gen) { me in me.readyActions.forEach { $0() } }
         flushOutbox()
     }
 
