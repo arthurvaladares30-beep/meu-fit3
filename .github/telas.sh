@@ -45,6 +45,7 @@ case "$1" in
     ;;
   2)
     shot conta dark -demo conta
+    shot claude dark -demo claude
     shot avisos dark -demo avisos
     shot guia dark -demo avisos -guia YES
     shot ajustes dark -demo ajustes

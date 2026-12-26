@@ -178,6 +178,17 @@ final class AgendaSync: ObservableObject {
     // MARK: Calendário do iPhone
 
     /// De ontem até daqui a 7 dias, como o app oficial: dia todo primeiro, depois por horário.
+    /// Hoje e amanhã em texto, para o Claude. Nada se o Calendário não foi liberado.
+    func nextTwoDays(_ now: Date) -> String? {
+        refreshPermission()
+        guard allowed else { return nil }
+        let end = Calendar.current.startOfDay(for: now).addingTimeInterval(2 * 86_400)
+        let events = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
+            .filter { $0.status != .canceled }
+            .sorted { ($0.startDate ?? now) < ($1.startDate ?? now) }
+        return WristPrompt.agenda(events.map { (title: $0.title ?? "", start: $0.startDate ?? now, end: $0.endDate ?? now, allDay: $0.isAllDay) }, now: now)
+    }
+
     private func week() -> [BandEvent] {
         let today = Calendar.current.startOfDay(for: Date())
         return events(from: today.addingTimeInterval(-86_400), to: today.addingTimeInterval(7 * 86_400))

@@ -22,7 +22,7 @@ public enum NotificationCodec {
     /// takes the icon inline instead (`iconBinary`).
     public static func newNotification(sequence: Int32, title: String, text: String, appName: String,
                                        packageName: String, when date: Date, appId: Int,
-                                       popup: Bool = true, category: String? = nil,
+                                       popup: Bool = true, category: String? = nil, canReply: Bool = false,
                                        iconUrl: String? = nil, iconBinary: [UInt8]? = nil,
                                        iconNewlyAdded: Bool = false) -> [UInt8] {
         precondition(sequence > 0)
@@ -35,7 +35,7 @@ public enum NotificationCodec {
         let millis = Int64((date.timeIntervalSince1970 * 1000).rounded(.down))
 
         let iconBinary = iconBinary.flatMap { $0.count <= 0xffff ? $0 : nil }
-        let extras = (hasCategory ? 1 : 0) + (iconBinary != nil ? 1 : 0) + (iconUrl != nil ? 1 : 0)
+        let extras = (hasCategory ? 1 : 0) + (canReply ? 1 : 0) + (iconBinary != nil ? 1 : 0) + (iconUrl != nil ? 1 : 0)
             + (iconUrl != nil && iconNewlyAdded ? 1 : 0)
         var out: [UInt8] = [0x80 | (popup ? 0 : 5), UInt8(10 + extras)]
         out += [0, 1]                               // normal notification
@@ -48,6 +48,7 @@ public enum NotificationCodec {
         out += [15, 1]
         out += [16, 0]
         if hasCategory, let category { out += shortText(12, category) }
+        if canReply { out += [13, 1] }
         if let iconBinary { out += [7] + LE.u32(UInt32(iconBinary.count)) + iconBinary }
         if let iconUrl { out += shortText(9, iconUrl) }
         if iconUrl != nil && iconNewlyAdded { out += [19, 1] }
@@ -68,6 +69,8 @@ public enum NotificationCodec {
         case deleted(sequence: Int32)
         /// Message 9: every notification cleared on the band.
         case clearedAll
+        /// Message 10: a ready phrase picked on the band as the answer to a notification.
+        case reply(sequence: Int32, text: String)
     }
 
     /// Parses band requests 2 and 9 (as in Fit3-App's `parseBandCommand`): the sequence is the
@@ -86,9 +89,38 @@ public enum NotificationCodec {
             return nil
         case 9:
             return .clearedAll
+        case 10:
+            return reply(message, from: h.format == SAHeader.variable ? 2 : 1)
         default:
             return nil
         }
+    }
+
+    /// Walks the parameters with the sizes the official plugin uses (NotiPacketParser.parseParamValue).
+    private static func reply(_ m: [UInt8], from start: Int) -> BandCommand? {
+        var i = start
+        var sequence: Int32?
+        var text: String?
+        while i + 1 < m.count {
+            let id = m[i]
+            i += 1
+            let size: Int
+            switch id {
+            case 0, 11, 13, 15, 16, 19: size = 1
+            case 1: size = 4
+            case 2: size = 8
+            case 3, 6, 9, 10, 12, 14, 18:
+                size = Int(m[i])
+                i += 1
+            default: return nil
+            }
+            guard i + size <= m.count else { return nil }
+            if id == 1 { sequence = LE.readI32(m, i) }
+            if id == 10 { text = String(decoding: m[i..<(i + size)], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+            i += size
+        }
+        guard let sequence, sequence > 0, let text, !text.isEmpty else { return nil }
+        return .reply(sequence: sequence, text: text)
     }
 
     public static func isIconCapability(_ message: [UInt8]) -> Bool {

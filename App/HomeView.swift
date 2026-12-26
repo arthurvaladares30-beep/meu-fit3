@@ -3,7 +3,7 @@
 import Fit3Kit
 import SwiftUI
 
-enum Route: String, Hashable { case spotify, alerts, faces, agenda, weather, settings, log }
+enum Route: String, Hashable { case spotify, alerts, claude, faces, agenda, weather, settings, log }
 
 struct HomeView: View {
     @EnvironmentObject private var band: BandManager
@@ -11,6 +11,7 @@ struct HomeView: View {
     @EnvironmentObject private var icons: NotificationIconStore
     @ObservedObject private var weather = WeatherSync.shared
     @ObservedObject private var finder = PhoneFinder.shared
+    @ObservedObject private var wrist = ClaudeWrist.shared
     @AppStorage("calls.enabled") private var callsEnabled = true
     @State private var keepAlive = KeepAlive.shared.enabled
     @State private var choosingBand = false
@@ -43,6 +44,7 @@ struct HomeView: View {
                 switch route {
                 case .spotify: SpotifyView()
                 case .alerts: AlertsView()
+                case .claude: ClaudeView()
                 case .faces: FacesView()
                 case .agenda: AgendaView()
                 case .weather: WeatherView()
@@ -60,6 +62,7 @@ struct HomeView: View {
             switch Demo.screen {
             case "login", "conta": path = [.spotify]
             case "avisos": path = [.alerts]
+            case "claude": path = [.claude]
             case "agenda": path = [.agenda]
             case "mostradores": path = [.faces]
             case "clima": path = [.weather]
@@ -164,6 +167,9 @@ struct HomeView: View {
         Section {
             NavigationLink(value: Route.alerts) {
                 RowText(title: "Escolher os apps", detail: alertsSummary)
+            }
+            NavigationLink(value: Route.claude) {
+                RowText(title: "Claude", detail: wrist.enabled ? "Perguntas pela pulseira ligadas" : "Perguntar pela pulseira e avisos do Claude Duet")
             }
             TestAlertButton(app: "Meu Fit3", title: "", message: "A pulseira está recebendo os avisos do iPhone")
         } header: {

@@ -7,10 +7,14 @@ struct AlertApp: Identifiable, Hashable {
     var bundleId: String?
     var id: String { name }
 
+    static let claude = AlertApp(name: "Claude", bundleId: "com.anthropic.claude")
+    static let duet = AlertApp(name: "Claude Duet", bundleId: "com.anthropic.aibo")
+
     static let all = [
         AlertApp(name: "WhatsApp", bundleId: "net.whatsapp.WhatsApp"),
         AlertApp(name: "WhatsApp Business", bundleId: "net.whatsapp.WhatsAppSMB"),
         AlertApp(name: "Mensagens"),
+        duet,
         AlertApp(name: "Instagram", bundleId: "com.burbn.instagram"),
         AlertApp(name: "Gmail", bundleId: "com.google.Gmail"),
         AlertApp(name: "Mail"),
@@ -139,15 +143,19 @@ struct AlertGuide: View {
             .navigationTitle(app.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { dismiss() } } }
-            .task { await downloadIcon() }
+            .task { await app.downloadIcon() }
         }
     }
+}
 
+extension AlertApp {
     /// Sem internet, fica o círculo com a letra: não vale um erro na tela.
-    private func downloadIcon() async {
-        let identity = icons.identity(name: app.name)
+    @MainActor
+    func downloadIcon() async {
+        let icons = NotificationIconStore.shared
+        let identity = icons.identity(name: name)
         guard identity.appId >= 100, icons.picture(for: identity) == nil,
-              let image = try? await AppStoreIcons.icon(name: app.name, bundleId: app.bundleId) else { return }
+              let image = try? await AppStoreIcons.icon(name: name, bundleId: bundleId) else { return }
         icons.setPicture(image, for: identity)
     }
 }

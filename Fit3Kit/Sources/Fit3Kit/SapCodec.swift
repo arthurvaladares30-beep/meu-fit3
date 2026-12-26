@@ -24,6 +24,7 @@ public enum SapService {
     public static let media = 9
     public static let health = 10
     public static let settings = 11
+    public static let quickMessages = 18
     public static let files = 30
 
     public static func name(_ id: Int) -> String {
@@ -38,6 +39,7 @@ public enum SapService {
         case media: return "MEDIA"
         case health: return "HEALTH"
         case settings: return "SETTINGS"
+        case quickMessages: return "PHRASES"
         case files: return "FILES"
         default: return "SVC\(id)"
         }

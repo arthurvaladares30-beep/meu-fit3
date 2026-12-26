@@ -30,6 +30,10 @@ struct OutgoingNotification {
     var title: String
     var body: String
     var created = Date()
+    /// A pulseira oferece as frases prontas como resposta.
+    var canReply = false
+    /// Sem abrir na tela: só entra na lista de avisos.
+    var popup = true
 }
 
 final class BandManager: NSObject, ObservableObject {
@@ -83,6 +87,10 @@ final class BandManager: NSObject, ObservableObject {
     var onActivity: () -> Void = {}
     var onSessionReady: () -> Void = {}
     var onSessionLost: () -> Void = {}
+    /// Uma frase pronta escolhida na pulseira.
+    var onReply: (String) -> Void = { _ in }
+    /// A pessoa apagou avisos na pulseira.
+    var onNotificationsRemoved: () -> Void = {}
 
     // MARK: Estado
 
@@ -277,7 +285,7 @@ final class BandManager: NSObject, ObservableObject {
         else { text = body.isEmpty ? sender : "\(sender): \(body)" }
         send(service: SapService.notifications, NotificationCodec.newNotification(
             sequence: sequence, title: identity.name, text: text, appName: identity.name,
-            packageName: identity.packageName, when: n.created, appId: identity.appId, category: identity.category,
+            packageName: identity.packageName, when: n.created, appId: identity.appId, popup: n.popup, category: identity.category, canReply: n.canReply,
             iconUrl: iconURL, iconBinary: inlineIcon, iconNewlyAdded: iconIsNew))
         sentNotifications.append((sequence, identity.name.lowercased()))
 
@@ -309,6 +317,8 @@ final class BandManager: NSObject, ObservableObject {
             defaults.set(newValue.suffix(200).map { ["s": Int($0.sequence), "a": $0.app] as [String: Any] }, forKey: "notify.sent")
         }
     }
+
+    func hasNotification(app: String) -> Bool { sentNotifications.contains { $0.app == app.lowercased() } }
 
     /// Tira da pulseira os avisos de um app, ou todos com nil. Apaga um por um: o comando "limpar
     /// tudo" sozinho não teve efeito numa Fit3 real. Devolve quantos foram apagados.
@@ -560,8 +570,13 @@ final class BandManager: NSObject, ObservableObject {
             ackHandlers.removeValue(forKey: ack.sequence)?(ack.accepted ? .shown : .refused)
         } else if let command = NotificationCodec.parseBandCommand(message) {
             switch command {
-            case .deleted(let sequence): sentNotifications.removeAll { $0.sequence == sequence }
-            case .clearedAll: sentNotifications = []
+            case .deleted(let sequence):
+                sentNotifications.removeAll { $0.sequence == sequence }
+                onNotificationsRemoved()
+            case .clearedAll:
+                sentNotifications = []
+                onNotificationsRemoved()
+            case .reply(_, let text): onReply(text)
             }
         } else if let request = NotificationIconCodec.parseRequest(message) {
             answerIconRequest(url: request.url, size: request.size)

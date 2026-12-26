@@ -26,6 +26,11 @@ struct SendToBandIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         NotificationIconStore.shared.markReceived(app)
+        // Os avisos do Claude Duet, como o resumo do dia, são longos: vão em partes.
+        if NotificationIconStore.clean(app)?.lowercased() == AlertApp.duet.name.lowercased() {
+            let text = [sender, message].compactMap { $0 }.filter { !$0.isEmpty && $0 != app }.joined(separator: ": ")
+            return .result(value: await ClaudeWrist.show(text, app: app, canReply: false).label)
+        }
         let result = await BandManager.shared.deliver(
             OutgoingNotification(app: app, title: sender ?? "", body: message ?? ""))
         return .result(value: result.label)

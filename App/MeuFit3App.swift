@@ -14,6 +14,8 @@ struct MeuFit3App: App {
         FaceInstaller.shared.start()
         WeatherSync.shared.start()
         PhoneFinder.shared.start()
+        ShortcutTrigger.shared.start()
+        ClaudeWrist.shared.start()
         CallMonitor.shared.start()
         KeepAlive.shared.startIfEnabled()
         #if DEBUG
@@ -58,6 +60,7 @@ enum Demo {
         BandManager.shared.showDemo()
         MusicController.shared.showDemo(loggedIn: screen != "login")
         FaceControl.shared.showDemo()
+        if screen == "claude" { ClaudeWrist.shared.showDemo() }
     }
 }
 #endif
