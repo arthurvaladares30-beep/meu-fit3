@@ -79,6 +79,8 @@ final class MusicController: ObservableObject {
             guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             return (data, http)
         }
+        player.phoneID = UserDefaults.standard.string(forKey: "spotify.phoneID")
+        player.onPhone = { UserDefaults.standard.set($0, forKey: "spotify.phoneID") }
         player.onTokens = { [weak self] tokens in
             SpotifyKeychain.save(tokens)
             self?.isLoggedIn = tokens != nil
@@ -198,7 +200,9 @@ final class MusicController: ObservableObject {
         background.extend()
         commands += 1
         let ticket = commands
-        log.add("Música: \(action)")
+        let locked = !UIApplication.shared.isProtectedDataAvailable
+        let started = Date()
+        log.add("Música: \(action), iPhone \(locked ? "bloqueado" : "desbloqueado")")
         // Responde no pulso na hora. Se o comando falhar, volta ao que era.
         let before = nowPlaying
         if action == .playPause, var state = nowPlaying {
@@ -211,20 +215,29 @@ final class MusicController: ObservableObject {
         let previous = lastCommand
         lastCommand = Task {
             await previous?.value // na ordem em que foram tocados
+            var waits: [UInt64] = [700_000_000, 1_500_000_000]
             do {
                 try await player.perform(action)
+                log.add("Spotify: feito em \(seconds(since: started))")
                 problem = nil
                 waitingForSpotify = false
             } catch {
+                log.add("Spotify: falhou em \(seconds(since: started)), \(error)")
                 guard ticket == commands else { return }
-                nowPlaying = before
-                session.update(before)
-                explain(error)
-                return
+                // Pausado com o iPhone bloqueado, o Spotify dorme e some da internet. Quem o acorda é o iOS.
+                if action == .playPause, error as? SpotifyError == .noDevice, before?.isPlaying != true, await PlayShortcut.shared.run() {
+                    log.add("Pedi ao app Atalhos para tocar")
+                    waits = [3_000_000_000, 4_000_000_000]
+                } else {
+                    nowPlaying = before
+                    session.update(before)
+                    explain(error)
+                    return
+                }
             }
             // O Spotify leva um instante para trocar de faixa.
-            Task {
-                for wait in [700_000_000, 1_500_000_000] as [UInt64] {
+            Task { [waits] in
+                for wait in waits {
                     try? await Task.sleep(nanoseconds: wait)
                     guard ticket == commands else { return }
                     await refresh()
@@ -232,6 +245,8 @@ final class MusicController: ObservableObject {
             }
         }
     }
+
+    private func seconds(since start: Date) -> String { String(format: "%.1f s", Date().timeIntervalSince(start)) }
 
     /// Diz o problema no app e, quando a pessoa precisa agir, também na tela da pulseira.
     private func explain(_ error: Error) {

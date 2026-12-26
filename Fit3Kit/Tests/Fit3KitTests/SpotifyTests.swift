@@ -10,6 +10,8 @@ final class SpotifyTests: XCTestCase {
         var replies: [String: [(Int, String)]] = [:]
         var headers: [String: String] = [:]
         var fails = false
+        /// Quantos pedidos caem antes de a rede voltar.
+        var drops = 0
 
         func reply(_ route: String, _ status: Int, _ body: String = "") { replies[route, default: []].append((status, body)) }
 
@@ -20,6 +22,7 @@ final class SpotifyTests: XCTestCase {
             let query = request.url!.query.map { $0.contains("device_id") ? "?" + $0 : "" } ?? ""
             let route = "\(request.httpMethod!) \(path)"
             log.append(route + query)
+            if drops > 0 { drops -= 1; throw URLError(.networkConnectionLost) }
             var queue = replies[route] ?? [(204, "")]
             let (status, body) = queue[0]
             if queue.count > 1 { queue.removeFirst(); replies[route] = queue }
@@ -163,6 +166,56 @@ final class SpotifyTests: XCTestCase {
     func testPausingWhatIsAlreadyPausedIsNotAnError() async throws {
         server.reply("PUT /pause", 403, #"{"error":{"status":403,"message":"x","reason":"UNKNOWN"}}"#)
         try await player().perform(.stop)
+    }
+
+    func testARefusedPauseThatDidNotPauseIsAnError() async {
+        server.reply("GET ", 200, playing)
+        server.reply("PUT /pause", 403, #"{"error":{"status":403,"message":"x","reason":"UNKNOWN"}}"#)
+        await assertThrows(.restricted) { try await self.player().perform(.stop) }
+    }
+
+    func testARefusedPlayGoesToThePhone() async throws {
+        server.reply("GET ", 200, paused)
+        server.reply("PUT /play", 403, #"{"error":{"status":403,"message":"x","reason":"UNKNOWN"}}"#)
+        server.reply("PUT /play", 204)
+        server.reply("GET /devices", 200, #"{"devices":[{"id":"fone","is_active":false,"is_restricted":false,"type":"Smartphone"}]}"#)
+        try await player().perform(.playPause)
+        XCTAssertEqual(server.log, ["GET ", "PUT /play", "GET ", "GET /devices", "PUT /play?device_id=fone"])
+    }
+
+    func testTheLastPhoneIsTriedWhenItLeavesTheList() async throws {
+        let onPhone = playing.replacingOccurrences(of: #"{"is_playing""#, with: #"{"device":{"id":"fone","type":"Smartphone","is_restricted":false},"is_playing""#)
+        server.reply("GET ", 200, onPhone)
+        server.reply("GET ", 204)
+        server.reply("PUT /play", 404)
+        server.reply("PUT /play", 204)
+        server.reply("GET /devices", 200, #"{"devices":[]}"#)
+        let player = player()
+        var saved: String?
+        player.onPhone = { saved = $0 }
+        _ = try await player.current()
+        XCTAssertEqual(saved, "fone")
+        clock += 600
+        try await player.perform(.playPause)
+        XCTAssertEqual(server.log.last, "PUT /play?device_id=fone")
+        XCTAssertEqual(player.phoneID, "fone", "ficar sem nada tocando não esquece o celular")
+    }
+
+    func testATVIsNotRememberedAsThePhone() async throws {
+        server.reply("GET ", 200, playing.replacingOccurrences(of: #"{"is_playing""#, with: #"{"device":{"id":"tv","type":"TV"},"is_playing""#))
+        let player = player()
+        _ = try await player.current()
+        XCTAssertNil(player.phoneID)
+    }
+
+    func testADroppedConnectionIsRetriedForPauseButNotForNext() async throws {
+        server.drops = 1
+        try await player().perform(.stop)
+        XCTAssertEqual(server.log, ["PUT /pause", "PUT /pause"])
+        server.log = []
+        server.drops = 1
+        await assertThrows(.offline) { try await self.player().perform(.next) }
+        XCTAssertEqual(server.log, ["POST /next"], "repetir poderia pular duas faixas")
     }
 
     func testFreeAccount() async {

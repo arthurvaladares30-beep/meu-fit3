@@ -117,6 +117,12 @@ public final class SpotifyPlayer {
     }
     /// Guardar (ou apagar, com nil) o login.
     public var onTokens: (SpotifyTokens?) -> Void = { _ in }
+    /// O celular onde a música tocou por último. Pausado e bloqueado, ele some da lista de aparelhos,
+    /// mas às vezes ainda aceita o comando.
+    public var phoneID: String? {
+        didSet { if phoneID != oldValue { onPhone(phoneID) } }
+    }
+    public var onPhone: (String?) -> Void = { _ in }
 
     private let transport: Transport
     private let now: () -> Date
@@ -161,6 +167,7 @@ public final class SpotifyPlayer {
     public func current() async throws -> NowPlaying? {
         let (data, status) = try await call("GET", "/me/player", query: [("additional_types", "track,episode")])
         let state = status == 204 || data.isEmpty ? nil : try Self.parse(data, at: now())
+        if let phone = Self.phone(data) { phoneID = phone }
         known = (state?.isPlaying ?? false, now())
         return state
     }
@@ -192,13 +199,18 @@ public final class SpotifyPlayer {
 
     private func pause() async throws {
         do { _ = try await call("PUT", "/me/player/pause") }
-        catch SpotifyError.restricted {} // já estava pausado
+        catch SpotifyError.restricted {
+            // Recusado porque já estava pausado, ou recusado de verdade? Só perguntando.
+            guard try await current()?.isPlaying != true else { throw SpotifyError.restricted }
+        }
         known = (false, now())
     }
 
     private func play() async throws {
         do { _ = try await call("PUT", "/me/player/play") }
-        catch SpotifyError.restricted {} // já estava tocando
+        catch SpotifyError.restricted {
+            if try await current()?.isPlaying != true { try await playOnPhone() }
+        }
         known = (true, now())
     }
 
@@ -216,7 +228,7 @@ public final class SpotifyPlayer {
         let (data, _) = try await call("GET", "/me/player/devices")
         let devices = ((try? JSONDecoder().decode(Reply.self, from: data))?.devices ?? [])
             .filter { $0.id != nil && !$0.is_restricted }
-        guard let id = (devices.first { $0.is_active } ?? devices.first { $0.type.lowercased() == "smartphone" })?.id
+        guard let id = (devices.first { $0.is_active } ?? devices.first { $0.type.lowercased() == "smartphone" })?.id ?? phoneID
         else { throw SpotifyError.noDevice }
         _ = try await call("PUT", "/me/player/play", query: [("device_id", id)])
         known = (true, now())
@@ -227,7 +239,13 @@ public final class SpotifyPlayer {
     private func exchange(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do { return try await transport(request) }
         catch is CancellationError { throw CancellationError() }
-        catch { throw SpotifyError.offline }
+        catch let error as URLError where error.code == .networkConnectionLost && request.httpMethod != "POST" {
+            // Com o iPhone bloqueado, o iOS derruba a conexão que ficou aberta e o primeiro pedido cai.
+            // Repetir "pausar" ou "tocar" não faz mal; "avançar" (POST) poderia pular duas faixas.
+            do { return try await transport(request) }
+            catch is CancellationError { throw CancellationError() }
+            catch { throw SpotifyError.offline }
+        } catch { throw SpotifyError.offline }
     }
 
     private func call(_ method: String, _ path: String, query: [(String, String)] = []) async throws -> (Data, Int) {
@@ -303,6 +321,21 @@ public final class SpotifyPlayer {
             let error: Detail
         }
         return (try? JSONDecoder().decode(Reply.self, from: data))?.error.reason
+    }
+
+    /// O aparelho da resposta, se for um celular que aceita comandos.
+    nonisolated static func phone(_ data: Data) -> String? {
+        struct Reply: Decodable {
+            struct Device: Decodable {
+                let id: String?
+                let type: String
+                let is_restricted: Bool?
+            }
+            let device: Device?
+        }
+        guard let device = (try? JSONDecoder().decode(Reply.self, from: data))?.device,
+              device.type.lowercased() == "smartphone", device.is_restricted != true else { return nil }
+        return device.id
     }
 
     nonisolated static func parse(_ data: Data, at date: Date) throws -> NowPlaying? {

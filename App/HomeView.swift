@@ -182,7 +182,7 @@ struct HomeView: View {
     private var bandSection: some View {
         Section {
             NavigationLink(value: Route.faces) {
-                RowText(title: "Mostradores", detail: "Trocar o visual da tela")
+                RowText(title: "Mostradores", detail: "Trocar a tela e ver o catálogo")
             }
             NavigationLink(value: Route.agenda) {
                 RowText(title: "Agenda", detail: "Eventos do iPhone e do Google Agenda")

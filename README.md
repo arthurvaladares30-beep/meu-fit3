@@ -5,8 +5,8 @@ App de iPhone para a pulseira Samsung Galaxy Fit3 (SM-R390), em português.
 - **Música:** tocar, pausar, avançar e voltar no Spotify pela pulseira, com o nome da faixa no pulso.
 - **Avisos:** WhatsApp, Instagram, Mensagens e outros aparecem na pulseira, pelo app Atalhos (iOS 27).
 - **Agenda:** os eventos do iPhone e do Google Agenda no app Calendário da pulseira (em teste).
-- **Mostradores:** troca entre os que já estão na pulseira.
-- **Clima:** a previsão da cidade que você escolher, do [Open-Meteo](https://open-meteo.com) (em teste).
+- **Mostradores:** troca entre os que já estão na pulseira e mostra o catálogo da Samsung com imagens, lido da internet.
+- **Clima:** a previsão de onde você está ou da cidade que escolher, do [Open-Meteo](https://open-meteo.com) (em teste).
 - **Achar:** a pulseira toca o iPhone, e o iPhone toca a pulseira (em teste).
 - **Chamadas:** a pulseira vibra quando o iPhone toca. O iOS não informa quem está ligando.
 
@@ -74,7 +74,10 @@ No iOS 26 ou mais antigo, esse gatilho só existe para SMS, iMessage e e-mail.
 - A agenda vai do Calendário do iPhone para a pulseira: ao conectar, ao abrir o app e de tempos em tempos em segundo
   plano, na hora que o iOS deixar. As tarefas do Google não passam para o Calendário do iPhone.
 - O volume pela pulseira é experimental e pode funcionar só com o app aberto.
-- Capas de álbum e mostradores novos usam um tipo de Bluetooth que o iPhone não abre para apps.
+- Capas de álbum e mostradores novos usam um tipo de Bluetooth que o iPhone não abre para apps. A instalação de
+  mostradores com a ajuda de um computador por perto está em teste.
+- Com a música pausada e o iPhone bloqueado, o iOS pode pôr o Spotify para dormir. Aí só o app Atalhos o acorda: ligue
+  **Acordar o Spotify pelo Atalhos** em **Música**.
 - O iOS não deixa apps recusarem chamadas.
 
 ## Compilar

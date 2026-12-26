@@ -39,6 +39,21 @@ final class BandExtrasTests: XCTestCase {
         XCTAssertFalse(FindBand.isStopped([]))
     }
 
+    func testNearbyCityHidesTheExactPlace() {
+        let here = WeatherCity.nearby(latitude: -23.561414, longitude: -46.655881, name: "São Paulo", admin1: "SP",
+                                      country: "Brasil", timezone: "America/Sao_Paulo")
+        XCTAssertEqual(here.latitude, -23.56)
+        XCTAssertEqual(here.longitude, -46.66)
+        XCTAssertEqual(here.label, "São Paulo, SP, Brasil")
+        XCTAssertEqual(WeatherCity.nearby(latitude: 0, longitude: 0, name: nil, admin1: nil, country: nil, timezone: nil).name,
+                       "Perto de você")
+        var other = here
+        other.latitude += 0.02
+        XCTAssertTrue(here.isClose(to: other))
+        other.longitude += 0.5
+        XCTAssertFalse(here.isClose(to: other))
+    }
+
     func testWeatherPacket() throws {
         let start = 1_700_000_000
         let hours = (0..<48).map { start - 86_400 + $0 * 3600 }

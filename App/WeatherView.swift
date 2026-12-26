@@ -13,7 +13,12 @@ final class WeatherSync: ObservableObject {
     @Published private(set) var updatedAt: Date?
     @Published private(set) var loading = false
     @Published private(set) var problem: String?
+    /// A cidade acompanha o lugar onde o iPhone está.
+    @Published private(set) var followsLocation = UserDefaults.standard.bool(forKey: "weather.followsLocation")
+    @Published private(set) var locating = false
 
+    private let location = WeatherLocation()
+    private var locatedAt = Date.distantPast
     private let band = BandManager.shared
     private let background = BackgroundTime()
     private let defaults = UserDefaults.standard
@@ -58,6 +63,46 @@ final class WeatherSync: ObservableObject {
     }
 
     func choose(_ new: WeatherCity) {
+        follow(false)
+        move(to: new)
+    }
+
+    func useMyLocation() {
+        follow(true)
+        locate()
+    }
+
+    /// Com o app aberto, confere de tempos em tempos se a cidade mudou. Fechado, vale a última.
+    func appOpened() {
+        if followsLocation, Date().timeIntervalSince(locatedAt) > 600 { locate() }
+    }
+
+    private func follow(_ on: Bool) {
+        followsLocation = on
+        defaults.set(on, forKey: "weather.followsLocation")
+    }
+
+    private func locate() {
+        guard !locating else { return }
+        locating = true
+        problem = nil
+        Task {
+            defer { locating = false }
+            do {
+                let here = try await location.find()
+                guard followsLocation else { return }
+                locatedAt = Date()
+                if let city, city.id == here.id, city.isClose(to: here) { refresh() } else { move(to: here) }
+            } catch WeatherLocation.Failure.denied {
+                follow(false)
+                problem = "Libere a Localização do Meu Fit3 nos Ajustes do iPhone"
+            } catch {
+                problem = "O iPhone não achou a sua localização. Tente perto de uma janela"
+            }
+        }
+    }
+
+    private func move(to new: WeatherCity) {
         city = new
         forecast = nil
         updatedAt = nil
@@ -106,7 +151,11 @@ struct WeatherView: View {
         List {
             if let city = weather.city {
                 Section {
-                    LabeledContent(city.name, value: weather.forecast.map { "\(Int($0.current.temperature_2m.rounded())) °C" } ?? "")
+                    LabeledContent {
+                        Text(weather.forecast.map { "\(Int($0.current.temperature_2m.rounded())) °C" } ?? "")
+                    } label: {
+                        Label(city.name, systemImage: weather.followsLocation ? "location.fill" : "mappin")
+                    }
                     Button { weather.refresh(force: true) } label: {
                         HStack {
                             Text("Atualizar agora")
@@ -115,7 +164,6 @@ struct WeatherView: View {
                         }
                     }
                     .disabled(weather.loading)
-                    if let problem = weather.problem { ProblemRow(text: problem) }
                 } header: {
                     Text("Na pulseira")
                 } footer: {
@@ -123,6 +171,19 @@ struct WeatherView: View {
                         Text("Previsão de \(date.formatted(date: .abbreviated, time: .shortened)). Ela se renova quando a pulseira conecta ou quando você abre o clima no pulso.")
                     }
                 }
+            }
+            Section {
+                if let problem = weather.problem { ProblemRow(text: problem) }
+                Button { weather.useMyLocation() } label: {
+                    HStack {
+                        Label(weather.followsLocation ? "Usando a minha localização" : "Usar a minha localização", systemImage: "location")
+                        Spacer()
+                        if weather.locating { ProgressView() }
+                    }
+                }
+                .disabled(weather.locating)
+            } footer: {
+                Text("A cidade se atualiza quando você abre o app. A posição vai arredondada, com cerca de 1 km de folga, só para o [Open-Meteo](https://open-meteo.com) dar a previsão.")
             }
             Section {
                 TextField("Nome da cidade", text: $text)
@@ -139,9 +200,9 @@ struct WeatherView: View {
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: {
-                Text(weather.city == nil ? "Escolher a cidade" : "Trocar de cidade")
+                Text("Ou escolher a cidade")
             } footer: {
-                Text("O app não usa a sua localização. A busca e a previsão vêm do [Open-Meteo](https://open-meteo.com).")
+                Text("Escolher uma cidade aqui para de usar a localização.")
             }
         }
         .textCase(nil)

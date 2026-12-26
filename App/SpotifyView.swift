@@ -13,7 +13,12 @@ struct SpotifyView: View {
 
     var body: some View {
         List {
-            if music.isLoggedIn { account } else { setup }
+            if music.isLoggedIn {
+                account
+                PlayShortcutSection()
+            } else {
+                setup
+            }
         }
         .textCase(nil)
         .navigationTitle("Spotify")

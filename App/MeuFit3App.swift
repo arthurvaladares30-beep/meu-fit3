@@ -11,6 +11,7 @@ struct MeuFit3App: App {
         _ = MusicController.shared
         AgendaSync.shared.start()
         FaceControl.shared.start()
+        FaceInstaller.shared.start()
         WeatherSync.shared.start()
         PhoneFinder.shared.start()
         CallMonitor.shared.start()
@@ -34,7 +35,10 @@ struct MeuFit3App: App {
             if Demo.screen != nil { return }
             #endif
             MusicController.shared.appBecame(open: phase == .active)
-            if phase == .active { AgendaSync.shared.checkForChanges() }
+            if phase == .active {
+                AgendaSync.shared.checkForChanges()
+                WeatherSync.shared.appOpened()
+            }
             if phase == .background { AgendaSync.shared.scheduleRefresh() }
         }
         .backgroundTask(.appRefresh(AgendaSync.refreshTask)) {

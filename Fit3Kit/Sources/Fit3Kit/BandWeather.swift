@@ -15,6 +15,21 @@ public struct WeatherCity: Codable, Equatable, Identifiable {
     public var timezone: String?
 
     public var label: String { [name, admin1, country].compactMap { $0 }.joined(separator: ", ") }
+
+    /// O lugar onde o iPhone está. As coordenadas vão arredondadas para cerca de 1 km: basta para o clima.
+    public static func nearby(latitude: Double, longitude: Double, name: String?, admin1: String?, country: String?,
+                              timezone: String?) -> WeatherCity {
+        func round(_ value: Double) -> Double { (value * 100).rounded() / 100 }
+        return WeatherCity(id: 0, name: name ?? "Perto de você", admin1: admin1, country: country,
+                           latitude: round(latitude), longitude: round(longitude), timezone: timezone)
+    }
+
+    /// Menos de uns 5 km de diferença não muda a previsão.
+    public func isClose(to other: WeatherCity) -> Bool {
+        let north = (latitude - other.latitude) * 111
+        let east = (longitude - other.longitude) * 111 * cos(latitude * .pi / 180)
+        return (north * north + east * east).squareRoot() < 5
+    }
 }
 
 /// Resposta do Open-Meteo, com `past_days=1`: o primeiro dia da lista é ontem.
