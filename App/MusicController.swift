@@ -1,5 +1,6 @@
 // Meu Fit3 – app de iPhone para a Galaxy Fit3.
 // SPDX-License-Identifier: GPL-3.0-only
+import AVFoundation
 import Combine
 import Fit3Kit
 import Foundation
@@ -33,6 +34,7 @@ final class MusicController: ObservableObject {
     /// O Spotify está fechado em todo lugar: a mensagem fica até algo tocar.
     private var waitingForSpotify = false
     private var appOpen = false
+    private var volumeWatch: NSKeyValueObservation?
     private let background = BackgroundTime()
 
     private init() {
@@ -43,16 +45,14 @@ final class MusicController: ObservableObject {
         session.onScreen = { [weak self] open in MainActor.assumeIsolated { self?.bandScreen(open: open) } }
         session.onVolume = { [weak self] command in
             MainActor.assumeIsolated {
-                PhoneVolume.apply(command)
-                Task {
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                    self?.session.sendVolume()
-                }
+                self?.background.extend()
+                Task { if await PhoneVolume.apply(command) { self?.session.sendVolume() } }
             }
         }
         band.onMediaMessage = { [weak self] message in
             MainActor.assumeIsolated {
                 self?.background.extend()
+                if BandMedia.request(message) == .volumeInfo { KeepAlive.shared.wake() }
                 self?.session.handle(message)
             }
         }
@@ -64,6 +64,10 @@ final class MusicController: ObservableObject {
             }
         }
         band.onSessionLost = { [weak self] in MainActor.assumeIsolated { self?.session.disconnected() } }
+        // Volume mudado nos botões do iPhone: acerta o número na pulseira.
+        volumeWatch = AVAudioSession.sharedInstance().observe(\.outputVolume) { [weak self] _, _ in
+            Task { @MainActor [weak self] in if self?.bandScreenOpen == true { self?.session.sendVolume() } }
+        }
         if !clientID.isEmpty { usePlayer(clientID: clientID, tokens: SpotifyKeychain.load()) }
         if isLoggedIn { show(nil) }
     }

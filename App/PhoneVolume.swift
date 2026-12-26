@@ -6,13 +6,20 @@ import MediaPlayer
 import UIKit
 
 /// Volume do iPhone pelos botões da pulseira. O iOS não tem um jeito oficial: usamos o controle
-/// deslizante do sistema, que responde com o app aberto e pode ser ignorado em segundo plano.
+/// deslizante do sistema e conferimos se o volume mudou de verdade.
 @MainActor
 enum PhoneVolume {
     static let steps = 16
-    private static var beforeMute = 8
-    private static let view = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 1, height: 1))
+    private static var tracker = VolumeTracker(steps: steps)
+    private static var ticket = 0
+    private static let view: MPVolumeView = {
+        let view = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 200, height: 40))
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        return view
+    }()
 
+    /// Só é confiável com o som do app ativo: antes de ler, chame `KeepAlive.wake()`.
     static var level: Int { Int((AVAudioSession.sharedInstance().outputVolume * Float(steps)).rounded()) }
 
     static var headset: Bool {
@@ -22,25 +29,51 @@ enum PhoneVolume {
 
     /// O controle só funciona dentro de uma janela.
     static func attach() {
-        guard view.superview == nil else { return }
+        guard view.window == nil else { return }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         scenes.flatMap(\.windows).first?.addSubview(view)
+        view.layoutIfNeeded()
     }
 
-    static func apply(_ command: BandMedia.Volume) {
-        let current = level
-        let target: Int
-        switch command.action {
-        case .up: target = current + 1
-        case .down: target = current - 1
-        case .set: target = command.value ?? current
-        case .muteOn:
-            beforeMute = max(current, 1)
-            target = 0
-        case .muteOff: target = beforeMute
+    private static func findSlider(in view: UIView) -> UISlider? {
+        if let slider = view as? UISlider { return slider }
+        for child in view.subviews {
+            if let slider = findSlider(in: child) { return slider }
         }
+        return nil
+    }
+
+    /// false = outro toque chegou no meio e cuida do resto.
+    static func apply(_ command: BandMedia.Volume) async -> Bool {
+        KeepAlive.shared.wake()
         attach()
-        let value = Float(min(max(target, 0), steps)) / Float(steps)
-        view.subviews.compactMap { $0 as? UISlider }.first?.value = value
+        ticket += 1
+        let mine = ticket
+        let before = level
+        guard let target = tracker.target(for: command, reading: before) else {
+            Logbook.shared.add("Volume: pedido estranho da pulseira (\(command.action) \(command.value ?? -1))")
+            return true
+        }
+        let started = UIApplication.shared.applicationState == .active ? "app aberto" : "segundo plano"
+        // O controle recém-criado pode ignorar o primeiro valor: tenta de novo até o volume mudar.
+        for attempt in 1...3 {
+            if let slider = findSlider(in: view) {
+                slider.setValue(Float(target) / Float(steps), animated: false)
+                slider.sendActions(for: .touchUpInside)
+            }
+            for _ in 0..<5 {
+                try? await Task.sleep(nanoseconds: 70_000_000)
+                guard mine == ticket else { return false }
+                if level == target {
+                    tracker.settle()
+                    Logbook.shared.add("Volume: \(before) para \(target) (\(started), tentativa \(attempt))")
+                    return true
+                }
+            }
+        }
+        tracker.settle()
+        let control = findSlider(in: view) == nil ? "sem controle" : view.window == nil ? "sem janela" : "ignorado"
+        Logbook.shared.add("Volume: o iPhone não mudou de \(before) para \(target), ficou em \(level) (\(started), \(control))")
+        return true
     }
 }

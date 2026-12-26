@@ -11,6 +11,7 @@ final class KeepAlive {
 
     private var player: AVAudioPlayer?
     private var observing = false
+    private var release: DispatchWorkItem?
     private let key = "keepAlive.enabled"
 
     var enabled: Bool {
@@ -23,23 +24,46 @@ final class KeepAlive {
 
     func startIfEnabled() { if enabled { start() } }
 
+    /// Usa o som por alguns segundos, sem parar a música dos outros apps. O iPhone só conta o volume
+    /// certo, e só deixa mudá-lo com a tela apagada, a um app com som ativo.
+    func wake(seconds: TimeInterval = 12) {
+        release?.cancel()
+        release = nil
+        if player?.isPlaying != true {
+            do { try playSilence() } catch { Logbook.shared.add("Volume: sem acesso ao som (\(error.localizedDescription))") }
+        }
+        guard !enabled else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.enabled else { return }
+            self.player?.stop()
+            self.player = nil
+            try? AVAudioSession.sharedInstance().setActive(false)
+        }
+        release = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
     private func start() {
         observeInterruptions()
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try session.setActive(true)
-            if player == nil {
-                let p = try AVAudioPlayer(data: Self.silentWav())
-                p.numberOfLoops = -1
-                p.volume = 0
-                player = p
-            }
-            player?.play()
+            try playSilence()
             Logbook.shared.add("Segundo plano ligado")
         } catch {
             Logbook.shared.add("Segundo plano falhou: \(error.localizedDescription)")
         }
+    }
+
+    private func playSilence() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try session.setActive(true)
+        if player == nil {
+            let p = try AVAudioPlayer(data: Self.silentWav())
+            p.numberOfLoops = -1
+            p.volume = 0
+            player = p
+        }
+        player?.play()
     }
 
     private func stop() {
