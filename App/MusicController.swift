@@ -31,6 +31,7 @@ final class MusicController: ObservableObject {
     private var lastCommand: Task<Void, Never>?
     private var polling: Task<Void, Never>?
     private var bandScreenOpen = false
+    private var lastTouch = Date.distantPast
     /// O Spotify está fechado em todo lugar: a mensagem fica até algo tocar.
     private var waitingForSpotify = false
     private var appOpen = false
@@ -52,6 +53,7 @@ final class MusicController: ObservableObject {
         band.onMediaMessage = { [weak self] message in
             MainActor.assumeIsolated {
                 self?.background.extend()
+                self?.lastTouch = Date()
                 if BandMedia.request(message) == .volumeInfo { KeepAlive.shared.wake() }
                 self?.session.handle(message)
             }
@@ -156,10 +158,18 @@ final class MusicController: ObservableObject {
         guard polling == nil else { return }
         polling = Task { [weak self] in
             while !Task.isCancelled {
+                self?.stayAwakeForTheBand()
                 await self?.refresh()
                 try? await Task.sleep(nanoseconds: self?.bandScreenOpen == true ? 5_000_000_000 : 10_000_000_000)
             }
         }
+    }
+
+    /// Com a música aberta no pulso, segura o app acordado até 5 minutos depois do último toque. Sem isso
+    /// o iOS o congela em meio minuto, e a faixa e os botões da pulseira ficam para trás.
+    private func stayAwakeForTheBand() {
+        guard bandScreenOpen, !appOpen, Date().timeIntervalSince(lastTouch) < 300 else { return }
+        KeepAlive.shared.wake()
     }
 
     func refresh() async {

@@ -13,6 +13,7 @@ final class KeepAlive {
     private var observing = false
     private var release: DispatchWorkItem?
     private var awakeUntil = Date.distantPast
+    private var failedAt = Date.distantPast
     private let key = "keepAlive.enabled"
 
     var enabled: Bool {
@@ -33,7 +34,10 @@ final class KeepAlive {
         release?.cancel()
         release = nil
         if player?.isPlaying != true {
-            do { try playSilence() } catch { Logbook.shared.add("Volume: sem acesso ao som (\(error.localizedDescription))") }
+            do { try playSilence() } catch {
+                if Date().timeIntervalSince(failedAt) > 60 { Logbook.shared.add("Sem acesso ao som (\(error.localizedDescription))") }
+                failedAt = Date()
+            }
         }
         guard !enabled else { return }
         let work = DispatchWorkItem { [weak self] in

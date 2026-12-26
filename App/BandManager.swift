@@ -122,6 +122,8 @@ final class BandManager: NSObject, ObservableObject {
 
     private let log = Logbook.shared
     private let defaults = UserDefaults.standard
+    private let background = MainActor.assumeIsolated { BackgroundTime() }
+    private var connectedAt: Date?
 
     private var savedPeripheralId: UUID? {
         get { defaults.string(forKey: "band.peripheralId").flatMap(UUID.init(uuidString:)) }
@@ -466,7 +468,7 @@ final class BandManager: NSObject, ObservableObject {
 
     /// Algo deu errado: derruba a conexão, e `didDisconnect` conecta de novo.
     private func fail(_ reason: String) {
-        log.add("\(reason). Reconectando")
+        log.add("\(reason). Reconectando", keep: true)
         guard let p = peripheral else { return }
         resetSession()
         central.cancelPeripheralConnection(p)
@@ -482,6 +484,7 @@ final class BandManager: NSObject, ObservableObject {
 
     private func send(service: Int, _ message: [UInt8], logged: Bool = true) {
         guard sapReady, let p = peripheral else { return }
+        stayAwake()
         do {
             let frames = try SapCodec.encodeMessage(service: service, message: message,
                                                     transportMtu: transportMtu, maxFrame: maxFrameLength(p))
@@ -501,19 +504,21 @@ final class BandManager: NSObject, ObservableObject {
         writeToken += 1
         let token = writeToken
         p.writeValue(Data(bytes), for: c, type: writeType)
-        let delay: TimeInterval = writeType == .withResponse ? 8 : 0.08
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, self.writeBusy, self.writeToken == token else { return }
-            if self.writeType == .withResponse {
-                self.fail("A pulseira não confirmou o envio")
-            } else {
-                self.writeBusy = false
-                self.pump()
+        if writeType == .withResponse {
+            after(8, generation) { me in
+                if me.writeBusy, me.writeToken == token { me.fail("A pulseira não confirmou o envio") }
             }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            guard let self, self.writeBusy, self.writeToken == token else { return }
+            self.writeBusy = false
+            self.pump()
         }
     }
 
     private func handleIncoming(_ data: [UInt8]) {
+        stayAwake()
         if SapCodec.isCapabilityRequest(data) {
             handleCapability(data)
             return
@@ -633,7 +638,7 @@ final class BandManager: NSObject, ObservableObject {
     }
 
     private func setupFinished() {
-        log.add("Pulseira pronta")
+        log.add("Pulseira pronta", keep: true)
         setupStage = .complete
         phase = .ready
         send(service: SapService.settings, SettingsCodec.languagePacket(localeId: localeId))
@@ -669,12 +674,19 @@ final class BandManager: NSObject, ObservableObject {
 
     // MARK: Auxiliares
 
+    /// Só vale para a conexão atual, e só conta o tempo com o app acordado.
     private func after(_ seconds: TimeInterval, _ gen: Int, _ work: @escaping (BandManager) -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+        let step = AwakeWait.step(seconds)
+        let start = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + step) { [weak self] in
             guard let self, self.generation == gen else { return }
-            work(self)
+            let left = AwakeWait.remaining(seconds, step: step, took: Date().timeIntervalSince(start))
+            if left > 0.01 { self.after(left, gen, work) } else { work(self) }
         }
     }
+
+    /// Pede ao iOS uns segundos antes de congelar o app, para a troca com a pulseira terminar.
+    private func stayAwake() { MainActor.assumeIsolated { background.extend(seconds: 10) } }
 
     private func preview(_ bytes: [UInt8]) -> String {
         bytes.count > 48 ? Array(bytes.prefix(48)).hex + "… (\(bytes.count) bytes)" : bytes.hex
@@ -703,7 +715,7 @@ final class BandManager: NSObject, ObservableObject {
 extension BandManager: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
         let restored = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
-        log.add("Acordado pelo iOS em segundo plano")
+        log.add("Acordado pelo iOS em segundo plano", keep: true)
         if let p = restored.first(where: { $0.identifier == savedPeripheralId }) ?? restored.first {
             peripheral = p
             p.delegate = self
@@ -749,7 +761,9 @@ extension BandManager: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
-        log.add("Bluetooth conectado")
+        log.add("Bluetooth conectado", keep: true)
+        connectedAt = Date()
+        stayAwake()
         resetSession()
         phase = .discovering
         p.discoverServices([BandUUID.service])
@@ -765,7 +779,10 @@ extension BandManager: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
-        log.add("Bluetooth desconectado" + (error.map { ": \($0.localizedDescription)" } ?? ""))
+        let lasted = connectedAt.map { " depois de \(Int(Date().timeIntervalSince($0))) s" } ?? ""
+        log.add("Bluetooth desconectado\(lasted)" + (error.map { ": \($0.localizedDescription)" } ?? ""), keep: true)
+        connectedAt = nil
+        stayAwake()
         // Um pedido antigo pode terminar depois de a pessoa escolher outra pulseira.
         guard peripheral === p else { return }
         resetSession()
