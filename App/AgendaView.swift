@@ -37,7 +37,7 @@ final class AgendaSync: ObservableObject {
             MainActor.assumeIsolated { AgendaSync.shared.handle(message) }
         }
         band.readyActions.append { MainActor.assumeIsolated { AgendaSync.shared.announce() } }
-        band.onActivity = { MainActor.assumeIsolated { AgendaSync.shared.checkNowAndThen() } }
+        band.activityActions.append { MainActor.assumeIsolated { AgendaSync.shared.checkNowAndThen() } }
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
             MainActor.assumeIsolated { AgendaSync.shared.announceSoon() }
         }

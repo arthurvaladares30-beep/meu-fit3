@@ -5,8 +5,9 @@ App de iPhone para a pulseira Samsung Galaxy Fit3 (SM-R390), em português.
 - **Música:** tocar, pausar, avançar e voltar no Spotify pela pulseira, com o nome da faixa no pulso.
 - **Avisos:** WhatsApp, Instagram, Mensagens e outros aparecem na pulseira, pelo app Atalhos (iOS 27).
 - **Agenda:** os eventos do iPhone e do Google Agenda no app Calendário da pulseira (em teste).
-- **Claude:** pergunta pela pulseira com frases prontas e recebe a resposta nela, pelo app Atalhos e o app do Claude. Os
-  avisos do Claude Duet chegam em partes curtas.
+- **Claude:** pergunta pela pulseira com frases prontas e recebe a resposta nela. Vai por uma tarefa na nuvem do Claude,
+  que responde com o iPhone bloqueado (em teste), ou pelo app Atalhos e o app do Claude. Os avisos do Claude Duet chegam
+  em partes curtas.
 - **Mostradores:** troca entre os que já estão na pulseira e mostra o catálogo da Samsung com imagens, lido da internet.
 - **Clima:** a previsão de onde você está ou da cidade que escolher, do [Open-Meteo](https://open-meteo.com) (em teste).
 - **Achar:** a pulseira toca o iPhone, e o iPhone toca a pulseira (em teste).

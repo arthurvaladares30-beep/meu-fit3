@@ -18,8 +18,9 @@ struct ClaudeView: View {
                 Text("Na pulseira, abra o aviso do Claude, toque em responder e escolha a pergunta. A resposta volta em textos curtos e conta no limite do seu plano do Claude.")
             }
             if wrist.enabled {
+                cloud
                 questions
-                guide
+                if !wrist.usesCloud { guide }
                 test
             }
             duet
@@ -33,6 +34,15 @@ struct ClaudeView: View {
             await AlertApp.duet.downloadIcon()
         }
         .onDisappear { wrist.sendPhrases() }
+    }
+
+    private var cloud: some View {
+        Section {
+            NavigationLink(value: Route.cloud) {
+                RowText(title: "Nuvem do Claude", detail: wrist.usesCloud ? "Ligada, responde com o iPhone bloqueado"
+                    : "Para responder com o iPhone bloqueado")
+            }
+        }
     }
 
     private var questions: some View {
@@ -75,9 +85,9 @@ struct ClaudeView: View {
             GuideStep(7, "Busque Fit3, adicione Responder no Fit3 e coloque nela a resposta do Claude")
             Link("Abrir o app Atalhos", destination: URL(string: "shortcuts://")!)
         } header: {
-            Text("Ligar uma vez")
+            Text("Pelo app Atalhos")
         } footer: {
-            Text("Precisa do iOS 27 e do app do Claude com a sua conta. Os nomes dos menus podem mudar um pouco conforme a versão.")
+            Text("Só responde com o iPhone desbloqueado. Precisa do iOS 27 e do app do Claude com a sua conta.")
         }
     }
 
@@ -87,14 +97,17 @@ struct ClaudeView: View {
                 Button("Testar com \(first)") { Task { await wrist.ask(first) } }.disabled(!band.isReady)
             }
             TimelineView(.periodic(from: .now, by: 3)) { time in
-                if let text = progress(time.date) { Text(text).font(.footnote).foregroundStyle(.secondary) }
+                if case .failed(let text) = wrist.status { ProblemRow(text: text) }
+                else if let text = progress(time.date) { Text(text).font(.footnote).foregroundStyle(.secondary) }
             }
         }
     }
 
     private func progress(_ now: Date) -> String? {
         switch wrist.status {
-        case .idle: return nil
+        case .idle, .failed: return nil
+        case .asked where wrist.usesCloud: return "Enviando a pergunta"
+        case .picked where wrist.usesCloud: return "O Claude está respondendo"
         case .asked(let date):
             return now.timeIntervalSince(date) < 20 ? "Entregando a pergunta ao Atalhos"
                 : "O Atalhos não pegou a pergunta. Confira os passos 1 a 5"

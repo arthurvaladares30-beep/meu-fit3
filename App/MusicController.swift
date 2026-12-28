@@ -70,7 +70,7 @@ final class MusicController: ObservableObject {
         volumeWatch = AVAudioSession.sharedInstance().observe(\.outputVolume) { [weak self] _, _ in
             Task { @MainActor [weak self] in if self?.bandScreenOpen == true { self?.session.sendVolume() } }
         }
-        if !clientID.isEmpty { usePlayer(clientID: clientID, tokens: SpotifyKeychain.load()) }
+        if !clientID.isEmpty { usePlayer(clientID: clientID, tokens: Keychain.spotify.load()) }
         if isLoggedIn { show(nil) }
     }
 
@@ -84,7 +84,7 @@ final class MusicController: ObservableObject {
         player.phoneID = UserDefaults.standard.string(forKey: "spotify.phoneID")
         player.onPhone = { UserDefaults.standard.set($0, forKey: "spotify.phoneID") }
         player.onTokens = { [weak self] tokens in
-            SpotifyKeychain.save(tokens)
+            Keychain.spotify.save(tokens)
             self?.isLoggedIn = tokens != nil
             self?.loginEndsAt = tokens?.loginEndsAt
         }

@@ -60,7 +60,7 @@ enum Demo {
         BandManager.shared.showDemo()
         MusicController.shared.showDemo(loggedIn: screen != "login")
         FaceControl.shared.showDemo()
-        if screen == "claude" { ClaudeWrist.shared.showDemo() }
+        if screen == "claude" || screen == "nuvem" { ClaudeWrist.shared.showDemo(cloud: screen == "nuvem") }
     }
 }
 #endif

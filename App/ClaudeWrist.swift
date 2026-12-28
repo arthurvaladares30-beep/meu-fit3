@@ -4,8 +4,9 @@ import AppIntents
 import Fit3Kit
 import Foundation
 
-/// Pergunta ao Claude pela pulseira. Ela mostra um aviso com frases prontas; a escolhida vai para uma
-/// automação do app Atalhos, que passa pelo app do Claude e devolve a resposta em avisos curtos.
+/// Pergunta ao Claude pela pulseira. Ela mostra um aviso com frases prontas, e a resposta volta em avisos
+/// curtos. Há dois caminhos: a nuvem do Claude, que funciona com o iPhone bloqueado, ou uma automação do
+/// app Atalhos, que passa pelo app do Claude e só anda com ele desbloqueado.
 @MainActor
 final class ClaudeWrist: ObservableObject {
     static let shared = ClaudeWrist()
@@ -16,7 +17,7 @@ final class ClaudeWrist: ObservableObject {
     static let starters = ["Resumo do meu dia", "Meu próximo compromisso", "Vou precisar de guarda-chuva?", "Explique melhor",
                            "Uma ideia para o jantar", "Conte uma curiosidade"]
 
-    enum Status: Equatable { case idle, asked(Date), picked(Date), answered(Date) }
+    enum Status: Equatable { case idle, asked(Date), picked(Date), answered(Date), failed(String) }
 
     @Published private(set) var enabled: Bool
     @Published private(set) var refused = false
@@ -25,12 +26,28 @@ final class ClaudeWrist: ObservableObject {
     /// Junta a agenda e o tempo a cada pergunta.
     @Published var sharesDay: Bool { didSet { defaults.set(sharesDay, forKey: "claude.sharesDay") } }
 
+    /// O que falta ou não para usar a nuvem.
+    @Published private(set) var cloud: CloudKeys
+    @Published private(set) var cloudProblem: String?
+    @Published private(set) var checking = false
+    var usesCloud: Bool { cloud.isComplete }
+
     private let defaults = UserDefaults.standard
     private let band = BandManager.shared
     private let log = Logbook.shared
     private let background = BackgroundTime()
+    private let client: CloudClaude
+    /// A pergunta que está na nuvem agora.
+    private var waiting: Task<Void, Never>?
 
     private init() {
+        let network = URLSession(configuration: .ephemeral)
+        client = CloudClaude(transport: { request in
+            let (data, response) = try await network.data(for: request)
+            guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return (data, response)
+        })
+        cloud = Keychain.cloud.load() ?? CloudKeys()
         enabled = defaults.bool(forKey: "claude.enabled")
         phrases = defaults.stringArray(forKey: "claude.phrases") ?? Self.starters
         sharesDay = defaults.object(forKey: "claude.sharesDay") as? Bool ?? true
@@ -39,6 +56,7 @@ final class ClaudeWrist: ObservableObject {
             case "asked": status = .asked(date)
             case "picked": status = .picked(date)
             case "answered": status = .answered(date)
+            case "failed": status = .failed(defaults.string(forKey: "claude.problem") ?? "")
             default: break
             }
         }
@@ -48,11 +66,16 @@ final class ClaudeWrist: ObservableObject {
         band.readyActions.append { MainActor.assumeIsolated { ClaudeWrist.shared.bandReady() } }
         band.onReply = { text in MainActor.assumeIsolated { ClaudeWrist.shared.replied(text) } }
         band.onNotificationsRemoved = { MainActor.assumeIsolated { ClaudeWrist.shared.restoreMenu() } }
+        // Com uma pergunta na nuvem, cada sinal da pulseira dá mais uns segundos para buscar a resposta.
+        band.activityActions.append {
+            MainActor.assumeIsolated { if ClaudeWrist.shared.waiting != nil { ClaudeWrist.shared.background.extend(seconds: 25) } }
+        }
+        resumeCloud()
     }
 
     func set(_ on: Bool) async {
         var on = on
-        if on {
+        if on, !usesCloud {
             on = await ShortcutTrigger.shared.allowed()
             refused = !on
         }
@@ -101,6 +124,7 @@ final class ClaudeWrist: ObservableObject {
     func ask(_ text: String) async {
         defaults.set(text, forKey: "claude.question")
         move(to: .asked(Date()), "asked")
+        if usesCloud { return askCloud(text) }
         let sent = await ShortcutTrigger.shared.fire(Self.message, quiet: false)
         log.add(sent ? "Claude: pergunta entregue ao Atalhos" : "Claude: o iOS não deixou avisar o Atalhos")
         if !sent { refused = true }
@@ -108,10 +132,15 @@ final class ClaudeWrist: ObservableObject {
 
     /// Para o app Atalhos. Uma pergunta vale por 5 minutos e só sai uma vez.
     func takeQuestion() -> String? {
-        guard case .asked(let date) = status, Date().timeIntervalSince(date) < 300,
+        guard !usesCloud, case .asked(let date) = status, Date().timeIntervalSince(date) < 300,
               let question = defaults.string(forKey: "claude.question") else { return nil }
         move(to: .picked(Date()), "picked")
         log.add("Claude: o Atalhos pegou a pergunta")
+        return prompt(for: question)
+    }
+
+    /// A pergunta com a agenda, o tempo e a conversa anterior.
+    private func prompt(for question: String) -> String {
         let now = Date()
         var weather: String?
         if sharesDay, let city = WeatherSync.shared.city, let forecast = WeatherSync.shared.forecast {
@@ -135,6 +164,91 @@ final class ClaudeWrist: ObservableObject {
         return await Self.show(clean.isEmpty ? "O Claude não respondeu. Tente de novo" : clean, app: Self.app, canReply: enabled)
     }
 
+    // MARK: Pela nuvem
+
+    private func askCloud(_ question: String) {
+        let id = String(UUID().uuidString.prefix(8)).lowercased()
+        let prompt = self.prompt(for: question)
+        defaults.set(id, forKey: "claude.cloudID")
+        follow { me in
+            try await me.client.ask(id: id, prompt: prompt, keys: me.cloud)
+            me.move(to: .picked(Date()), "picked")
+            me.log.add("Claude: a nuvem recebeu a pergunta")
+            try await me.collect(id)
+        }
+    }
+
+    private func collect(_ id: String) async throws {
+        let text = try await client.answer(id: id, keys: cloud, until: Date().addingTimeInterval(60))
+        defaults.removeObject(forKey: "claude.cloudID")
+        _ = await answer(text)
+    }
+
+    /// Uma pergunta nova toma o lugar da que ainda estava esperando.
+    private func follow(_ work: @escaping @MainActor (ClaudeWrist) async throws -> Void) {
+        waiting?.cancel()
+        background.extend(seconds: 28)
+        waiting = Task {
+            do { try await work(self) } catch is CancellationError { return } catch {
+                await fail(error as? CloudProblem ?? .server)
+            }
+            if !Task.isCancelled { waiting = nil }
+        }
+    }
+
+    private func fail(_ problem: CloudProblem) async {
+        guard !Task.isCancelled else { return }
+        defaults.removeObject(forKey: "claude.cloudID")
+        defaults.set(problem.text, forKey: "claude.problem")
+        move(to: .failed(problem.text), "failed")
+        log.add("Claude: \(problem.text)")
+        band.clearNotifications(app: Self.app)
+        _ = await Self.show(problem.text, app: Self.app, canReply: enabled)
+    }
+
+    /// O iOS pode fechar o app enquanto a resposta não vem. Ao voltar, busca a que ficou para trás.
+    private func resumeCloud() {
+        guard usesCloud, let id = defaults.string(forKey: "claude.cloudID"),
+              let date = defaults.object(forKey: "claude.statusDate") as? Date, Date().timeIntervalSince(date) < 600 else { return }
+        follow { try await $0.collect(id) }
+    }
+
+    /// Guarda o que a pessoa copiou. O acesso ao GitHub é conferido na hora e traz o endereço da tarefa.
+    func paste(_ text: String) async {
+        var found = CloudKeys()
+        guard found.absorb(text) else {
+            cloudProblem = "Não achei um código no que você copiou. Copie de novo e toque em Colar"
+            return
+        }
+        cloudProblem = nil
+        if let token = found.githubToken {
+            checking = true
+            defer { checking = false }
+            do {
+                let access = try await client.connect(githubToken: token)
+                cloud.githubToken = token
+                cloud.owner = access.owner
+                cloud.fireURL = access.fireURL ?? cloud.fireURL
+            } catch {
+                cloudProblem = (error as? CloudProblem) == .offline ? "Sem internet. Toque em Colar de novo"
+                    : "O GitHub não deixou ler o \(CloudClaude.repository). Crie outro código e escolha esse repositório"
+            }
+        }
+        cloud.fireURL = found.fireURL ?? cloud.fireURL
+        cloud.fireToken = found.fireToken ?? cloud.fireToken
+        Keychain.cloud.save(cloud)
+        if usesCloud { log.add("Claude: nuvem ligada") }
+    }
+
+    func leaveCloud() {
+        waiting?.cancel()
+        waiting = nil
+        defaults.removeObject(forKey: "claude.cloudID")
+        cloud = CloudKeys()
+        Keychain.cloud.save(nil)
+        move(to: .idle, "idle")
+    }
+
     /// Um texto longo em vários avisos. A primeira parte sai por último, para ficar no alto da lista.
     static func show(_ text: String, app: String, canReply: Bool) async -> BandManager.Delivery {
         let parts = WristText.parts(text, limit: 5)
@@ -152,8 +266,11 @@ final class ClaudeWrist: ObservableObject {
     }
 
     #if DEBUG
-    func showDemo() {
+    func showDemo(cloud: Bool = false) {
         enabled = true
+        if cloud {
+            self.cloud = CloudKeys(fireURL: URL(string: "https://exemplo.com"), fireToken: "demo", githubToken: "demo", owner: "demo")
+        }
         status = .answered(Date())
     }
     #endif

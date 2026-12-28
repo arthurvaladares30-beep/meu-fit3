@@ -84,7 +84,7 @@ final class BandManager: NSObject, ObservableObject {
     var listeners: [Int: ([UInt8]) -> Void] = [:]
     var readyActions: [() -> Void] = []
     /// A cada mensagem da pulseira, de qualquer serviço.
-    var onActivity: () -> Void = {}
+    var activityActions: [() -> Void] = []
     var onSessionReady: () -> Void = {}
     var onSessionLost: () -> Void = {}
     /// Uma frase pronta escolhida na pulseira.
@@ -556,7 +556,7 @@ final class BandManager: NSObject, ObservableObject {
         default:
             listeners[service]?(message)
         }
-        onActivity()
+        activityActions.forEach { $0() }
     }
 
     private func handleNotification(_ message: [UInt8]) {

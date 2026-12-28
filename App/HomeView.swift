@@ -3,7 +3,7 @@
 import Fit3Kit
 import SwiftUI
 
-enum Route: String, Hashable { case spotify, alerts, claude, faces, agenda, weather, settings, log }
+enum Route: String, Hashable { case spotify, alerts, claude, cloud, faces, agenda, weather, settings, log }
 
 struct HomeView: View {
     @EnvironmentObject private var band: BandManager
@@ -45,6 +45,7 @@ struct HomeView: View {
                 case .spotify: SpotifyView()
                 case .alerts: AlertsView()
                 case .claude: ClaudeView()
+                case .cloud: CloudView()
                 case .faces: FacesView()
                 case .agenda: AgendaView()
                 case .weather: WeatherView()
@@ -62,7 +63,8 @@ struct HomeView: View {
             switch Demo.screen {
             case "login", "conta": path = [.spotify]
             case "avisos": path = [.alerts]
-            case "claude": path = [.claude]
+            case "claude", "nuvem": path = [.claude]
+            case "ligar": path = [.claude, .cloud]
             case "agenda": path = [.agenda]
             case "mostradores": path = [.faces]
             case "clima": path = [.weather]
